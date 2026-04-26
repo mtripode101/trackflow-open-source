@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: trackflow-postgres-local
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-trackflow}
+      POSTGRES_USER: ${POSTGRES_USER:-trackflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trackflow}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - trackflow-postgres-local-data:/var/lib/postgresql/data
+
+volumes:
+  trackflow-postgres-local-data:
+

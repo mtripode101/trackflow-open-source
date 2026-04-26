@@ -1,0 +1,4 @@
+trackflow:
+  backend:
+    base-url: ${BACKEND_BASE_URL:http://backend:8092}
+

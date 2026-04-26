@@ -1,0 +1,82 @@
+package com.trackflow.backend.event.log.infrastructure.persistence;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+
+/**
+ * Stores persisted domain events for the MVP event log.
+ */
+@Entity
+@Table(name = "domain_events", schema = "event_log")
+public class DomainEventEntity {
+
+    @Id
+    @Column(name = "event_id", nullable = false)
+    private String eventId;
+
+    @Column(name = "event_type", nullable = false)
+    private String eventType;
+
+    @Column(name = "event_version", nullable = false)
+    private int eventVersion;
+
+    @Column(name = "occurred_at", nullable = false)
+    private OffsetDateTime occurredAt;
+
+    @Column(name = "source_service", nullable = false)
+    private String sourceService;
+
+    @Column(name = "workspace_id", nullable = false)
+    private String workspaceId;
+
+    @Column(name = "module_instance_id", nullable = false)
+    private String moduleInstanceId;
+
+    @Column(name = "record_id", nullable = false)
+    private String recordId;
+
+    @Column(name = "record_type", nullable = false)
+    private String recordType;
+
+    @Column(name = "correlation_id", nullable = false)
+    private String correlationId;
+
+    @Column(name = "causation_id", nullable = false)
+    private String causationId;
+
+    @Column(name = "template_id")
+    private String templateId;
+
+    @Column(name = "actor_id")
+    private String actorId;
+
+    @Column(name = "payload", nullable = false, columnDefinition = "text")
+    private String payload;
+
+    protected DomainEventEntity() {
+    }
+
+    public DomainEventEntity(String eventId, String eventType, int eventVersion, OffsetDateTime occurredAt,
+                             String sourceService, String workspaceId, String moduleInstanceId, String recordId,
+                             String recordType, String correlationId, String causationId, String templateId,
+                             String actorId, String payload) {
+        this.eventId = eventId;
+        this.eventType = eventType;
+        this.eventVersion = eventVersion;
+        this.occurredAt = occurredAt;
+        this.sourceService = sourceService;
+        this.workspaceId = workspaceId;
+        this.moduleInstanceId = moduleInstanceId;
+        this.recordId = recordId;
+        this.recordType = recordType;
+        this.correlationId = correlationId;
+        this.causationId = causationId;
+        this.templateId = templateId;
+        this.actorId = actorId;
+        this.payload = payload;
+    }
+}
+

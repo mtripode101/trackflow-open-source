@@ -1,0 +1,8 @@
+services:
+  postgres:
+    image: postgres:16
+  backend:
+    build: ./backend/trackflow-backend
+  bff:
+    build: ./backend/trackflow-bff
+
