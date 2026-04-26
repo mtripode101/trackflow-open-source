@@ -14,6 +14,10 @@ import org.springframework.web.client.RestClient;
 @Service
 public class JobSearchBffService {
 
+    private static final String WORKSPACE_ID = "00000000-0000-0000-0000-000000000001";
+    private static final String MODULE_INSTANCE_ID = "00000000-0000-0000-0000-000000000101";
+    private static final String ACTOR_ID = "00000000-0000-0000-0000-000000000999";
+
     private final RestClient restClient;
 
     public JobSearchBffService(@Value("${trackflow.backend.base-url}") String backendBaseUrl) {
@@ -30,15 +34,15 @@ public class JobSearchBffService {
      */
     public ApplicationResponse createApplication(CreateApplicationRequest request) {
         String correlationId = UUID.randomUUID().toString();
-        String userId = "debug-user-001";
 
         BackendCreateApplicationRequest backendRequest = new BackendCreateApplicationRequest(
-                request.workspaceId(),
+                WORKSPACE_ID,
+                MODULE_INSTANCE_ID,
                 request.company(),
                 request.role(),
                 request.jobLink(),
                 request.notes(),
-                userId,
+                ACTOR_ID,
                 correlationId
         );
 
@@ -51,4 +55,3 @@ public class JobSearchBffService {
         return response.getBody();
     }
 }
-

@@ -9,6 +9,19 @@ This project contains the main TrackFlow backend application for MVP.
 - audit log persistence
 - event log persistence
 
+## Current Status
+
+Implemented:
+
+- create application
+
+Not implemented yet:
+
+- status change
+- notes
+- timeline
+- pipeline
+
 ## Requirements
 
 - Java 21
@@ -22,7 +35,7 @@ There is no separate installation step besides Java and Maven.
 ## Compile
 
 ```powershell
-mvn clean compile
+.\mvnw clean compile
 ```
 
 ## Run
@@ -30,13 +43,13 @@ mvn clean compile
 ### Local profile
 
 ```powershell
-mvn spring-boot:run "-Dspring-boot.run.profiles=local"
+.\mvnw spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 ### Package
 
 ```powershell
-mvn clean package
+.\mvnw clean package
 ```
 
 ### Run packaged jar
@@ -68,16 +81,17 @@ Default local database values:
 Swagger UI:
 
 ```text
-http://localhost:8092/swagger-ui.html
+http://localhost:8096/swagger-ui/index.html
 ```
 
 ## First Internal Endpoint
 
 ```text
-POST http://localhost:8092/internal/job-search/applications
+POST http://localhost:8096/internal/job-search/applications
 ```
 
 ## Notes
 
 - The backend currently uses fixed MVP values for `moduleInstanceId` and `templateId`.
 - Event storage is internal and PostgreSQL-based.
+- For local validation on this machine, run the backend with `JAVA_TOOL_OPTIONS=-Duser.timezone=UTC`.

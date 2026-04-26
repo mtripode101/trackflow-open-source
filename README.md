@@ -35,15 +35,15 @@ Implemented now:
 - repository structure
 - BFF and backend baseline
 - PostgreSQL and Flyway setup
-- first MVP endpoint for application creation
+- create application
 - internal event storage without Kafka
 
 Not implemented yet:
 
 - status change endpoint
-- note creation endpoint
-- timeline read endpoint
-- pipeline list endpoint
+- notes
+- timeline
+- pipeline
 - authentication
 - advanced template logic
 
@@ -60,14 +60,14 @@ docker compose -f docker-compose.local.yml up -d
 
 ```powershell
 cd backend/trackflow-backend
-mvn spring-boot:run "-Dspring-boot.run.profiles=local"
+.\mvnw spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 4. Start the BFF:
 
 ```powershell
 cd backend/trackflow-bff
-mvn spring-boot:run "-Dspring-boot.run.profiles=local"
+.\mvnw spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 5. Start the frontend:
@@ -83,5 +83,5 @@ npm run dev
 The first endpoint to test is:
 
 ```text
-POST http://localhost:8090/api/v1/job-search/applications
+POST http://localhost:8095/api/v1/job-search/applications
 ```

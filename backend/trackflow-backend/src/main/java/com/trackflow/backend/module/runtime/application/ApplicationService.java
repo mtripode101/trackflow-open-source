@@ -25,7 +25,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class ApplicationService {
 
-    private static final String MODULE_INSTANCE_ID = "mod-job-search-001";
     private static final String TEMPLATE_ID = "tpl-job-search-v1";
     private static final String RECORD_TYPE = "application";
     private static final String SOURCE_SERVICE = "trackflow-backend";
@@ -66,7 +65,7 @@ public class ApplicationService {
         RecordEntity record = new RecordEntity(
                 recordId,
                 request.workspaceId(),
-                MODULE_INSTANCE_ID,
+                request.moduleInstanceId(),
                 RECORD_TYPE,
                 publicId,
                 title,
@@ -89,16 +88,16 @@ public class ApplicationService {
                 recordId,
                 "saved",
                 now,
-                request.userId()
+                request.actorId()
         ));
 
         auditLogRepository.save(new AuditLogEntity(
                 UUID.randomUUID().toString(),
                 request.workspaceId(),
-                MODULE_INSTANCE_ID,
+                request.moduleInstanceId(),
                 recordId,
                 "application.created",
-                request.userId(),
+                request.actorId(),
                 request.correlationId(),
                 "Application created with initial saved status.",
                 now
@@ -118,15 +117,20 @@ public class ApplicationService {
                 now,
                 SOURCE_SERVICE,
                 request.workspaceId(),
-                MODULE_INSTANCE_ID,
+                request.moduleInstanceId(),
                 recordId,
                 RECORD_TYPE,
                 request.correlationId(),
                 "cmd-" + recordId,
                 TEMPLATE_ID,
-                request.userId(),
+                request.actorId(),
                 payload
         ));
+
+        // TODO: Add status change flow after the first create-application slice is stable.
+        // TODO: Add note creation as a dedicated runtime operation instead of a simple field value.
+        // TODO: Build timeline reads from event_log.domain_events and audit entries.
+        // TODO: Add pipeline grouping endpoint for the Job Search board view.
 
         return new ApplicationResponse(recordId, publicId, title, request.company(), request.role(), "saved", now);
     }
@@ -144,4 +148,3 @@ public class ApplicationService {
         ));
     }
 }
-

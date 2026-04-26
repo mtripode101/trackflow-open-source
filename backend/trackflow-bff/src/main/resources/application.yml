@@ -1,5 +1,5 @@
 server:
-  port: 8090
+  port: ${BFF_PORT:8095}
 
 spring:
   application:
@@ -7,11 +7,10 @@ spring:
 
 trackflow:
   backend:
-    base-url: ${BACKEND_BASE_URL:http://localhost:8092}
+    base-url: ${BACKEND_BASE_URL:http://localhost:8096}
 
 springdoc:
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
-
