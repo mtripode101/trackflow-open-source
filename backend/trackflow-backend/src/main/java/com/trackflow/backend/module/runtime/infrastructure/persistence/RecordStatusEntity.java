@@ -39,5 +39,24 @@ public class RecordStatusEntity {
         this.changedAt = changedAt;
         this.actorId = actorId;
     }
-}
 
+    public String getId() {
+        return id;
+    }
+
+    public String getRecordId() {
+        return recordId;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public OffsetDateTime getChangedAt() {
+        return changedAt;
+    }
+
+    public String getActorId() {
+        return actorId;
+    }
+}

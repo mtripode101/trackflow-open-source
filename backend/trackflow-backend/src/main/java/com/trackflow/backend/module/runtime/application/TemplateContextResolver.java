@@ -9,12 +9,12 @@ package com.trackflow.backend.module.runtime.application;
 public interface TemplateContextResolver {
 
     /**
-     * Resolves the template id for the current runtime request.
+     * Resolves the seeded template context for the current runtime request.
      *
      * @param workspaceId the workspace identifier
      * @param moduleInstanceId the module instance identifier
      * @param recordType the runtime record type
-     * @return the resolved template identifier
+     * @return the resolved runtime context
      */
-    String resolveTemplateId(String workspaceId, String moduleInstanceId, String recordType);
+    TemplateRuntimeContext resolveRuntimeContext(String workspaceId, String moduleInstanceId, String recordType);
 }

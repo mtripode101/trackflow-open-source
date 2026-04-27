@@ -82,4 +82,60 @@ public class DomainEventEntity {
         this.actorId = actorId;
         this.payload = payload;
     }
+
+    public String getEventId() {
+        return eventId;
+    }
+
+    public String getEventType() {
+        return eventType;
+    }
+
+    public int getEventVersion() {
+        return eventVersion;
+    }
+
+    public OffsetDateTime getOccurredAt() {
+        return occurredAt;
+    }
+
+    public String getSourceService() {
+        return sourceService;
+    }
+
+    public String getWorkspaceId() {
+        return workspaceId;
+    }
+
+    public String getModuleInstanceId() {
+        return moduleInstanceId;
+    }
+
+    public String getRecordId() {
+        return recordId;
+    }
+
+    public String getRecordType() {
+        return recordType;
+    }
+
+    public String getCorrelationId() {
+        return correlationId;
+    }
+
+    public String getCausationId() {
+        return causationId;
+    }
+
+    public String getTemplateId() {
+        return templateId;
+    }
+
+    public String getActorId() {
+        return actorId;
+    }
+
+    public Map<String, Object> getPayload() {
+        return payload;
+    }
 }

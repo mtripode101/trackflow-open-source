@@ -61,5 +61,48 @@ public class RecordEntity {
         this.updatedAt = updatedAt;
         this.deletedAt = deletedAt;
     }
-}
 
+    public String getId() {
+        return id;
+    }
+
+    public String getWorkspaceId() {
+        return workspaceId;
+    }
+
+    public String getModuleInstanceId() {
+        return moduleInstanceId;
+    }
+
+    public String getRecordType() {
+        return recordType;
+    }
+
+    public String getPublicId() {
+        return publicId;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public boolean isDeleted() {
+        return deleted;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public OffsetDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public OffsetDateTime getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void touch(OffsetDateTime updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+}

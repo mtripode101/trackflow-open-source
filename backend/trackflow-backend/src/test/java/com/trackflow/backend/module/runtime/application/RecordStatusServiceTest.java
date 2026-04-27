@@ -1,0 +1,114 @@
+package com.trackflow.backend.module.runtime.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.trackflow.backend.event.log.application.EventPublisher;
+import com.trackflow.backend.event.log.domain.DomainEventPayload;
+import com.trackflow.backend.module.runtime.api.ChangeRecordStatusRequest;
+import com.trackflow.backend.module.runtime.api.RecordStatusResponse;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogRepository;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordRepository;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordStatusEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordStatusRepository;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class RecordStatusServiceTest {
+
+    @Mock
+    private RecordRepository recordRepository;
+
+    @Mock
+    private RecordStatusRepository recordStatusRepository;
+
+    @Mock
+    private AuditLogRepository auditLogRepository;
+
+    @Mock
+    private EventPublisher eventPublisher;
+
+    @Mock
+    private TemplateContextResolver templateContextResolver;
+
+    @Captor
+    private ArgumentCaptor<RecordStatusEntity> statusCaptor;
+
+    @Captor
+    private ArgumentCaptor<AuditLogEntity> auditCaptor;
+
+    @Captor
+    private ArgumentCaptor<DomainEventPayload> eventCaptor;
+
+    private RecordStatusService recordStatusService;
+
+    @BeforeEach
+    void setUp() {
+        recordStatusService = new RecordStatusServiceImpl(
+                recordRepository,
+                recordStatusRepository,
+                auditLogRepository,
+                eventPublisher,
+                templateContextResolver
+        );
+    }
+
+    @Test
+    void changeStatusStoresNewStatusAuditAndEvent() {
+        RecordEntity record = new RecordEntity(
+                "app-001",
+                "ws-001",
+                "mod-001",
+                "application",
+                "APP-001",
+                "Backend Engineer @ Acme",
+                false,
+                OffsetDateTime.parse("2026-04-27T13:00:19Z"),
+                OffsetDateTime.parse("2026-04-27T13:00:19Z"),
+                null
+        );
+
+        when(recordRepository.findByIdAndWorkspaceIdAndModuleInstanceIdAndDeletedFalse("app-001", "ws-001", "mod-001"))
+                .thenReturn(Optional.of(record));
+        when(recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc("app-001"))
+                .thenReturn(Optional.of(new RecordStatusEntity(
+                        "status-001",
+                        "app-001",
+                        "saved",
+                        OffsetDateTime.parse("2026-04-27T13:00:19Z"),
+                        "user-001"
+                )));
+        when(templateContextResolver.resolveRuntimeContext("ws-001", "mod-001", "application"))
+                .thenReturn(new TemplateRuntimeContext("tpl-job-search-v1", "application", "saved"));
+
+        RecordStatusResponse response = recordStatusService.changeStatus(
+                "app-001",
+                new ChangeRecordStatusRequest("ws-001", "mod-001", "applied", "user-001", "corr-001")
+        );
+
+        verify(recordStatusRepository).save(statusCaptor.capture());
+        verify(auditLogRepository).save(auditCaptor.capture());
+        verify(eventPublisher).publish(eventCaptor.capture());
+
+        assertThat(statusCaptor.getValue().getStatus()).isEqualTo("applied");
+        assertThat(auditCaptor.getValue().getAction()).isEqualTo("application.status_changed");
+        assertThat(eventCaptor.getValue().eventType()).isEqualTo("application.status_changed");
+        assertThat(eventCaptor.getValue().payload())
+                .containsEntry("previousStatus", "saved")
+                .containsEntry("newStatus", "applied");
+        assertThat(response.previousStatus()).isEqualTo("saved");
+        assertThat(response.currentStatus()).isEqualTo("applied");
+    }
+}

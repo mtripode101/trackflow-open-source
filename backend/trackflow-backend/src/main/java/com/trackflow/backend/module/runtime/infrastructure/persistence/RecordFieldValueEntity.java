@@ -39,5 +39,24 @@ public class RecordFieldValueEntity {
         this.fieldValue = fieldValue;
         this.createdAt = createdAt;
     }
-}
 
+    public String getId() {
+        return id;
+    }
+
+    public String getRecordId() {
+        return recordId;
+    }
+
+    public String getFieldName() {
+        return fieldName;
+    }
+
+    public String getFieldValue() {
+        return fieldValue;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
+    }
+}

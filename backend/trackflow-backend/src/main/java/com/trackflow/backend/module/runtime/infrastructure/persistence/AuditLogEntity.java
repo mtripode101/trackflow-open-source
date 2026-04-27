@@ -56,5 +56,40 @@ public class AuditLogEntity {
         this.message = message;
         this.createdAt = createdAt;
     }
-}
 
+    public String getId() {
+        return id;
+    }
+
+    public String getWorkspaceId() {
+        return workspaceId;
+    }
+
+    public String getModuleInstanceId() {
+        return moduleInstanceId;
+    }
+
+    public String getRecordId() {
+        return recordId;
+    }
+
+    public String getAction() {
+        return action;
+    }
+
+    public String getActorId() {
+        return actorId;
+    }
+
+    public String getCorrelationId() {
+        return correlationId;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
+    }
+}
