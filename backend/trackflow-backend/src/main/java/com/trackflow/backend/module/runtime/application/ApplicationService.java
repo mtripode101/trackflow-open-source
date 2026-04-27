@@ -25,7 +25,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class ApplicationService {
 
-    private static final String TEMPLATE_ID = "tpl-job-search-v1";
     private static final String RECORD_TYPE = "application";
     private static final String SOURCE_SERVICE = "trackflow-backend";
 
@@ -34,19 +33,22 @@ public class ApplicationService {
     private final RecordStatusRepository recordStatusRepository;
     private final AuditLogRepository auditLogRepository;
     private final EventPublisher eventPublisher;
+    private final TemplateContextResolver templateContextResolver;
 
     public ApplicationService(
             RecordRepository recordRepository,
             RecordFieldValueRepository recordFieldValueRepository,
             RecordStatusRepository recordStatusRepository,
             AuditLogRepository auditLogRepository,
-            EventPublisher eventPublisher
+            EventPublisher eventPublisher,
+            TemplateContextResolver templateContextResolver
     ) {
         this.recordRepository = recordRepository;
         this.recordFieldValueRepository = recordFieldValueRepository;
         this.recordStatusRepository = recordStatusRepository;
         this.auditLogRepository = auditLogRepository;
         this.eventPublisher = eventPublisher;
+        this.templateContextResolver = templateContextResolver;
     }
 
     /**
@@ -61,6 +63,11 @@ public class ApplicationService {
         String recordId = UUID.randomUUID().toString();
         String publicId = "APP-" + Math.abs(UUID.randomUUID().hashCode());
         String title = request.role() + " @ " + request.company();
+        String templateId = templateContextResolver.resolveTemplateId(
+                request.workspaceId(),
+                request.moduleInstanceId(),
+                RECORD_TYPE
+        );
 
         RecordEntity record = new RecordEntity(
                 recordId,
@@ -122,7 +129,7 @@ public class ApplicationService {
                 RECORD_TYPE,
                 request.correlationId(),
                 "cmd-" + recordId,
-                TEMPLATE_ID,
+                templateId,
                 request.actorId(),
                 payload
         ));
