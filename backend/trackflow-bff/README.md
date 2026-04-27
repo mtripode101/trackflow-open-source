@@ -9,6 +9,19 @@ This project contains the frontend-facing BFF for TrackFlow MVP.
 - create correlation ids
 - call the backend
 
+## Current Status
+
+Implemented:
+
+- create application
+
+Not implemented yet:
+
+- status change
+- notes
+- timeline
+- pipeline
+
 ## Requirements
 
 - Java 21
@@ -18,7 +31,7 @@ This project contains the frontend-facing BFF for TrackFlow MVP.
 ## Compile
 
 ```powershell
-mvn clean compile
+.\mvnw clean compile
 ```
 
 ## Run
@@ -26,13 +39,13 @@ mvn clean compile
 ### Local profile
 
 ```powershell
-mvn spring-boot:run "-Dspring-boot.run.profiles=local"
+.\mvnw spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 ### Package
 
 ```powershell
-mvn clean package
+.\mvnw clean package
 ```
 
 ### Run packaged jar
@@ -60,11 +73,11 @@ BACKEND_BASE_URL
 Swagger UI:
 
 ```text
-http://localhost:8090/swagger-ui.html
+http://localhost:8095/swagger-ui/index.html
 ```
 
 ## First Public Endpoint
 
 ```text
-POST http://localhost:8090/api/v1/job-search/applications
+POST http://localhost:8095/api/v1/job-search/applications
 ```

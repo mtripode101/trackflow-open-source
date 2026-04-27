@@ -57,6 +57,5 @@ create table if not exists event_log.domain_events (
     causation_id varchar(64) not null,
     template_id varchar(64) null,
     actor_id varchar(64) null,
-    payload text not null
+    payload jsonb not null
 );
-

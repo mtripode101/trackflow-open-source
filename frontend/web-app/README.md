@@ -56,4 +56,5 @@ VITE_API_BASE_URL=http://localhost:8090
 ## Notes
 
 - The frontend is still a baseline shell.
-- It is ready to connect to the BFF, but the first application form is not implemented yet.
+- Implemented now: create application backend support is ready through the BFF.
+- Not implemented yet: status change, notes, timeline, and pipeline UI flows.

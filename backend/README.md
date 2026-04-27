@@ -23,7 +23,7 @@ For local development, the recommended flow is:
 docker compose -f ..\docker-compose.local.yml up -d
 ```
 
-2. Run `trackflow-backend`
-3. Run `trackflow-bff`
+2. Run `trackflow-backend` with `.\mvnw`
+3. Run `trackflow-bff` with `.\mvnw`
 
 Each subproject contains its own detailed README.

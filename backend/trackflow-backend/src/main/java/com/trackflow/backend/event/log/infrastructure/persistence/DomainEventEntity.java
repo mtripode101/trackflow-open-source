@@ -5,6 +5,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
+import java.util.Map;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Stores persisted domain events for the MVP event log.
@@ -53,8 +56,9 @@ public class DomainEventEntity {
     @Column(name = "actor_id")
     private String actorId;
 
-    @Column(name = "payload", nullable = false, columnDefinition = "text")
-    private String payload;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "payload", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> payload;
 
     protected DomainEventEntity() {
     }
@@ -62,7 +66,7 @@ public class DomainEventEntity {
     public DomainEventEntity(String eventId, String eventType, int eventVersion, OffsetDateTime occurredAt,
                              String sourceService, String workspaceId, String moduleInstanceId, String recordId,
                              String recordType, String correlationId, String causationId, String templateId,
-                             String actorId, String payload) {
+                             String actorId, Map<String, Object> payload) {
         this.eventId = eventId;
         this.eventType = eventType;
         this.eventVersion = eventVersion;
@@ -79,4 +83,3 @@ public class DomainEventEntity {
         this.payload = payload;
     }
 }
-
