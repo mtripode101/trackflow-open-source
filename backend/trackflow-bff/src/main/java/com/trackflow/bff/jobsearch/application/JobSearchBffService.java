@@ -20,8 +20,11 @@ public class JobSearchBffService {
 
     private final RestClient restClient;
 
-    public JobSearchBffService(@Value("${trackflow.backend.base-url}") String backendBaseUrl) {
-        this.restClient = RestClient.builder()
+    public JobSearchBffService(
+            RestClient.Builder restClientBuilder,
+            @Value("${trackflow.backend.base-url}") String backendBaseUrl
+    ) {
+        this.restClient = restClientBuilder
                 .baseUrl(backendBaseUrl)
                 .build();
     }
