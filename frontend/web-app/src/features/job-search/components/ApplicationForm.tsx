@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import type { CreateApplicationInput } from "../types/job-search";
-import { inputStyle, primaryButtonStyle } from "../ui/styles";
+import { inputStyle, primaryButtonStyle } from "../utils/presentation";
 
 type ApplicationFormProps = {
   form: CreateApplicationInput;
@@ -73,6 +73,7 @@ export function ApplicationForm({
             onChange={(event) => onChange("notes", event.target.value)}
             rows={4}
             style={{ ...inputStyle, resize: "vertical" }}
+            placeholder="Optional notes for the first application snapshot"
           />
         </label>
 

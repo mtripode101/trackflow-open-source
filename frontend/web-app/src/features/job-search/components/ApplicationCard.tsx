@@ -1,14 +1,21 @@
 import { useState } from "react";
-import type { ApplicationItem } from "../types/job-search";
-import { inputStyle, panelStyle, primaryButtonStyle } from "../ui/styles";
+import type { ApplicationItem, JobSearchStatusOption } from "../types/job-search";
 import { formatDate } from "../utils/format";
+import {
+  getStatusAppearance,
+  getStatusLabel,
+  inputStyle,
+  panelStyle,
+  primaryButtonStyle,
+} from "../utils/presentation";
 import { ApplicationTimeline } from "./ApplicationTimeline";
-
-const statusOptions = ["saved", "applied", "interview", "offer", "rejected"];
 
 type ApplicationCardProps = {
   application: ApplicationItem;
   statusDraft: string;
+  statusOptions: JobSearchStatusOption[];
+  isLoadingStatusOptions: boolean;
+  statusOptionsError?: string;
   isUpdatingStatus: boolean;
   isAddingNote: boolean;
   statusErrorMessage?: string;
@@ -22,6 +29,9 @@ type ApplicationCardProps = {
 export function ApplicationCard({
   application,
   statusDraft,
+  statusOptions,
+  isLoadingStatusOptions,
+  statusOptionsError,
   isUpdatingStatus,
   isAddingNote,
   statusErrorMessage,
@@ -33,6 +43,7 @@ export function ApplicationCard({
 }: ApplicationCardProps) {
   const [noteText, setNoteText] = useState("");
   const [timelineVisible, setTimelineVisible] = useState(false);
+  const statusAppearance = getStatusAppearance(application.status);
 
   async function handleNoteSubmit() {
     if (!noteText.trim()) {
@@ -66,26 +77,28 @@ export function ApplicationCard({
           marginBottom: "0.4rem",
         }}
       >
-        <strong style={{ fontSize: "1rem" }}>{application.company}</strong>
+        <div style={{ display: "grid", gap: "0.2rem" }}>
+          <strong style={{ fontSize: "1rem" }}>{application.company}</strong>
+          <span style={{ color: "#64748b", fontSize: "0.88rem" }}>{application.publicId}</span>
+        </div>
+
         <span
           style={{
             display: "inline-flex",
             alignItems: "center",
             borderRadius: 999,
             padding: "0.2rem 0.65rem",
-            backgroundColor: "#dcfce7",
-            color: "#166534",
+            backgroundColor: statusAppearance.backgroundColor,
+            color: statusAppearance.color,
             fontSize: "0.85rem",
             fontWeight: 700,
-            textTransform: "capitalize",
           }}
         >
-          {application.status ?? "No status"}
+          {getStatusLabel(application.status)}
         </span>
       </div>
 
       <p style={{ margin: "0 0 0.35rem", fontWeight: 600 }}>{application.role}</p>
-      <p style={{ margin: "0 0 0.35rem", color: "#475569" }}>{application.publicId}</p>
       <p style={{ margin: 0, color: "#64748b", fontSize: "0.9rem" }}>
         Created: {formatDate(application.createdAt)}
       </p>
@@ -99,19 +112,24 @@ export function ApplicationCard({
           marginTop: "0.85rem",
         }}
       >
-        <label style={{ display: "grid", gap: "0.3rem", minWidth: 180 }}>
+        <label style={{ display: "grid", gap: "0.3rem", minWidth: 200 }}>
           <span style={{ fontSize: "0.9rem", color: "#475569" }}>Change status</span>
           <select
             value={statusDraft}
             onChange={(event) => onStatusDraftChange(event.target.value)}
             style={inputStyle}
+            disabled={isLoadingStatusOptions || statusOptions.length === 0}
           >
             <option value="" disabled>
-              Select status
+              {isLoadingStatusOptions
+                ? "Loading status options"
+                : statusOptions.length === 0
+                  ? "No status options available"
+                  : "Select status"}
             </option>
-            {statusOptions.map((status) => (
-              <option key={status} value={status}>
-                {status}
+            {statusOptions.map((statusOption) => (
+              <option key={statusOption.value} value={statusOption.value}>
+                {statusOption.label}
               </option>
             ))}
           </select>
@@ -120,7 +138,13 @@ export function ApplicationCard({
         <button
           type="button"
           onClick={onStatusSubmit}
-          disabled={isUpdatingStatus || !statusDraft || statusDraft === (application.status ?? "")}
+          disabled={
+            isUpdatingStatus ||
+            isLoadingStatusOptions ||
+            statusOptions.length === 0 ||
+            !statusDraft ||
+            statusDraft === (application.status ?? "")
+          }
           style={{
             ...primaryButtonStyle,
             cursor: isUpdatingStatus ? "wait" : "pointer",
@@ -144,6 +168,16 @@ export function ApplicationCard({
         </button>
       </div>
 
+      {statusOptionsError ? (
+        <div style={{ ...panelStyle, color: "#b91c1c", marginTop: "0.85rem" }}>
+          {statusOptionsError}
+        </div>
+      ) : isLoadingStatusOptions ? (
+        <div style={{ ...panelStyle, color: "#475569", marginTop: "0.85rem" }}>
+          Status options are loading from the BFF.
+        </div>
+      ) : null}
+
       {statusErrorMessage ? (
         <div style={{ ...panelStyle, color: "#b91c1c", marginTop: "0.85rem" }}>
           {statusErrorMessage}
@@ -153,6 +187,9 @@ export function ApplicationCard({
       <div style={{ display: "grid", gap: "0.5rem", marginTop: "0.85rem" }}>
         <label style={{ display: "grid", gap: "0.3rem" }}>
           <span style={{ fontSize: "0.9rem", color: "#475569" }}>Add note</span>
+          <span style={{ fontSize: "0.8rem", color: "#64748b" }}>
+            Notes are stored as timeline entries so the record history stays visible in one place.
+          </span>
           <textarea
             value={noteText}
             onChange={(event) => setNoteText(event.target.value)}
@@ -180,7 +217,11 @@ export function ApplicationCard({
         </div>
       </div>
 
-      <ApplicationTimeline applicationId={application.applicationId} isVisible={timelineVisible} />
+      <ApplicationTimeline
+        applicationId={application.applicationId}
+        isVisible={timelineVisible}
+        applicationStatus={application.status}
+      />
     </article>
   );
 }

@@ -1,4 +1,5 @@
 import type {
+  ApiErrorPayload,
   ApplicationItem,
   ApplicationNote,
   ApplicationStatusChange,
@@ -6,24 +7,48 @@ import type {
   ChangeApplicationStatusInput,
   CreateApplicationInput,
   CreateApplicationNoteInput,
+  JobSearchStatusOption,
 } from "../types/job-search";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8095";
 
 /**
- * Keeps all BFF calls in one place so UI components stay focused on rendering.
+ * Reads the BFF response and upgrades raw HTTP failures into clearer UI messages.
+ * Sprint 3 uses this helper to keep the product-facing frontend feedback consistent.
  */
 async function readJson<T>(response: Response, fallbackMessage: string): Promise<T> {
-  if (!response.ok) {
-    throw new Error(fallbackMessage);
+  if (response.ok) {
+    return response.json() as Promise<T>;
   }
 
-  return response.json() as Promise<T>;
+  throw new Error(await extractApiErrorMessage(response, fallbackMessage));
+}
+
+async function extractApiErrorMessage(response: Response, fallbackMessage: string): Promise<string> {
+  const contentType = response.headers.get("content-type") ?? "";
+
+  if (contentType.includes("application/json")) {
+    const payload = (await response.json()) as ApiErrorPayload;
+
+    if (payload.fieldErrors && payload.fieldErrors.length > 0) {
+      return payload.fieldErrors.map((fieldError) => `${fieldError.field}: ${fieldError.message}`).join(" | ");
+    }
+
+    return payload.message ?? payload.error ?? fallbackMessage;
+  }
+
+  const text = await response.text();
+  return text || fallbackMessage;
 }
 
 export async function fetchApplications(): Promise<ApplicationItem[]> {
   const response = await fetch(`${apiBaseUrl}/api/v1/job-search/applications`);
   return readJson<ApplicationItem[]>(response, "Could not load applications.");
+}
+
+export async function fetchStatusOptions(): Promise<JobSearchStatusOption[]> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/job-search/status-options`);
+  return readJson<JobSearchStatusOption[]>(response, "Could not load status options.");
 }
 
 export async function createApplication(input: CreateApplicationInput): Promise<ApplicationItem> {

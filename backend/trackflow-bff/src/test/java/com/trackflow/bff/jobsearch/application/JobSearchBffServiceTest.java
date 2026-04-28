@@ -1,6 +1,7 @@
 package com.trackflow.bff.jobsearch.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -34,7 +35,25 @@ class JobSearchBffServiceTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        jobSearchBffService = new JobSearchBffService(builder, new JobSearchMvpContext(), "http://localhost:8096");
+        jobSearchBffService = new JobSearchBffService(
+                builder,
+                new JobSearchMvpContext(),
+                new JobSearchStatusCatalog(),
+                "http://localhost:8096"
+        );
+    }
+
+    @Test
+    void listStatusOptionsReturnsTheFixedMvpCatalog() {
+        assertThat(jobSearchBffService.listStatusOptions())
+                .extracting(option -> option.value() + ":" + option.label())
+                .containsExactly(
+                        "saved:Saved",
+                        "applied:Applied",
+                        "interview:Interview",
+                        "offer:Offer",
+                        "rejected:Rejected"
+                );
     }
 
     @Test
@@ -134,6 +153,16 @@ class JobSearchBffServiceTest {
         assertThat(response.applicationId()).isEqualTo("app-001");
         assertThat(response.currentStatus()).isEqualTo("applied");
         server.verify();
+    }
+
+    @Test
+    void changeApplicationStatusRejectsUnsupportedStatusesBeforeCallingTheBackend() {
+        assertThatThrownBy(() -> jobSearchBffService.changeApplicationStatus(
+                "app-001",
+                new ChangeApplicationStatusRequest("unknown")
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unsupported Job Search status. Allowed values: saved, applied, interview, offer, rejected.");
     }
 
     @Test
