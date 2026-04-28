@@ -1,93 +1,19 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-
-type ApplicationItem = {
-  applicationId: string;
-  publicId: string;
-  title: string;
-  company: string;
-  role: string;
-  status: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
-type CreateApplicationInput = {
-  company: string;
-  role: string;
-  jobLink: string;
-  notes: string;
-};
-
-type ChangeApplicationStatusInput = {
-  applicationId: string;
-  targetStatus: string;
-};
-
-type ApplicationStatusChange = {
-  applicationId: string;
-  previousStatus: string | null;
-  currentStatus: string;
-  changedAt: string;
-};
-
-const statusOptions = ["saved", "applied", "interview", "offer", "rejected"];
-
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8095";
-
-async function fetchApplications(): Promise<ApplicationItem[]> {
-  const response = await fetch(`${apiBaseUrl}/api/v1/job-search/applications`);
-
-  if (!response.ok) {
-    throw new Error("Could not load applications.");
-  }
-
-  return response.json();
-}
-
-async function createApplication(input: CreateApplicationInput): Promise<ApplicationItem> {
-  const response = await fetch(`${apiBaseUrl}/api/v1/job-search/applications`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(input),
-  });
-
-  if (!response.ok) {
-    throw new Error("Could not create the application.");
-  }
-
-  return response.json();
-}
-
-async function changeApplicationStatus(
-  input: ChangeApplicationStatusInput,
-): Promise<ApplicationStatusChange> {
-  const response = await fetch(
-    `${apiBaseUrl}/api/v1/job-search/applications/${input.applicationId}/status-changes`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ targetStatus: input.targetStatus }),
-    },
-  );
-
-  if (!response.ok) {
-    throw new Error("Could not change the application status.");
-  }
-
-  return response.json();
-}
-
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
+import {
+  changeApplicationStatus,
+  createApplication,
+  createApplicationNote,
+  fetchApplications,
+} from "./api/job-search-api";
+import { ApplicationCard } from "./components/ApplicationCard";
+import { ApplicationForm } from "./components/ApplicationForm";
+import type {
+  ChangeApplicationStatusInput,
+  CreateApplicationInput,
+  CreateApplicationNoteInput,
+} from "./types/job-search";
+import { panelStyle } from "./ui/styles";
 
 export default function App() {
   const queryClient = useQueryClient();
@@ -98,6 +24,8 @@ export default function App() {
     notes: "",
   });
   const [statusDrafts, setStatusDrafts] = useState<Record<string, string>>({});
+  const [lastUpdatedApplicationId, setLastUpdatedApplicationId] = useState<string | null>(null);
+  const [lastNotedApplicationId, setLastNotedApplicationId] = useState<string | null>(null);
 
   const applicationsQuery = useQuery({
     queryKey: ["job-search-applications"],
@@ -119,8 +47,23 @@ export default function App() {
 
   const changeStatusMutation = useMutation({
     mutationFn: changeApplicationStatus,
-    onSuccess: async () => {
+    onSuccess: async (response) => {
+      setLastUpdatedApplicationId(response.applicationId);
       await queryClient.invalidateQueries({ queryKey: ["job-search-applications"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["application-timeline", response.applicationId],
+      });
+    },
+  });
+
+  const createNoteMutation = useMutation({
+    mutationFn: createApplicationNote,
+    onSuccess: async (response) => {
+      setLastNotedApplicationId(response.applicationId);
+      await queryClient.invalidateQueries({ queryKey: ["job-search-applications"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["application-timeline", response.applicationId],
+      });
     },
   });
 
@@ -156,6 +99,17 @@ export default function App() {
     changeStatusMutation.mutate({ applicationId, targetStatus });
   }
 
+  function handleApplicationFormChange(field: keyof CreateApplicationInput, value: string) {
+    setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function handleNoteSubmit(applicationId: string, text: string) {
+    await createNoteMutation.mutateAsync({
+      applicationId,
+      text,
+    } satisfies CreateApplicationNoteInput);
+  }
+
   return (
     <main
       style={{
@@ -181,96 +135,23 @@ export default function App() {
         </p>
         <h1 style={{ margin: "0.35rem 0 0.75rem", fontSize: "2rem" }}>Job Search Applications</h1>
         <p style={{ margin: 0, lineHeight: 1.6, maxWidth: 700 }}>
-          This MVP screen now covers the first visible loop and the first Sprint 2 action: load
-          applications, create a new one, and update its status from the frontend.
+          This MVP screen covers the current vertical slice: load applications, create one, update
+          its status, add notes, and inspect a simple timeline.
         </p>
       </header>
 
-      <section
-        style={{
-          border: "1px solid #d1d5db",
-          borderRadius: 16,
-          padding: "1.25rem",
-          backgroundColor: "#f8fafc",
-          marginBottom: "1.5rem",
-        }}
-      >
-        <h2 style={{ marginTop: 0, fontSize: "1.15rem" }}>Create Application</h2>
-        <form
-          onSubmit={handleSubmit}
-          style={{
-            display: "grid",
-            gap: "0.9rem",
-          }}
-        >
-          <label style={{ display: "grid", gap: "0.35rem" }}>
-            <span>Company</span>
-            <input
-              required
-              value={form.company}
-              onChange={(event) => setForm((current) => ({ ...current, company: event.target.value }))}
-              style={inputStyle}
-            />
-          </label>
-
-          <label style={{ display: "grid", gap: "0.35rem" }}>
-            <span>Role</span>
-            <input
-              required
-              value={form.role}
-              onChange={(event) => setForm((current) => ({ ...current, role: event.target.value }))}
-              style={inputStyle}
-            />
-          </label>
-
-          <label style={{ display: "grid", gap: "0.35rem" }}>
-            <span>Job Link</span>
-            <input
-              value={form.jobLink}
-              onChange={(event) => setForm((current) => ({ ...current, jobLink: event.target.value }))}
-              style={inputStyle}
-            />
-          </label>
-
-          <label style={{ display: "grid", gap: "0.35rem" }}>
-            <span>Notes</span>
-            <textarea
-              value={form.notes}
-              onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))}
-              rows={4}
-              style={{ ...inputStyle, resize: "vertical" }}
-            />
-          </label>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-            <button
-              type="submit"
-              disabled={createApplicationMutation.isPending}
-              style={{
-                border: "none",
-                borderRadius: 10,
-                padding: "0.8rem 1.15rem",
-                backgroundColor: "#0f766e",
-                color: "#ffffff",
-                fontWeight: 700,
-                cursor: createApplicationMutation.isPending ? "wait" : "pointer",
-              }}
-            >
-              {createApplicationMutation.isPending ? "Creating..." : "Create Application"}
-            </button>
-
-            {createApplicationMutation.isError ? (
-              <span style={{ color: "#b91c1c" }}>
-                {(createApplicationMutation.error as Error).message}
-              </span>
-            ) : null}
-
-            {createApplicationMutation.isSuccess ? (
-              <span style={{ color: "#0f766e" }}>Application created and list refreshed.</span>
-            ) : null}
-          </div>
-        </form>
-      </section>
+      <ApplicationForm
+        form={form}
+        isSubmitting={createApplicationMutation.isPending}
+        isSuccess={createApplicationMutation.isSuccess}
+        errorMessage={
+          createApplicationMutation.isError
+            ? (createApplicationMutation.error as Error).message
+            : undefined
+        }
+        onChange={handleApplicationFormChange}
+        onSubmit={handleSubmit}
+      />
 
       <section>
         <div
@@ -318,139 +199,67 @@ export default function App() {
         {applicationsQuery.isSuccess && applicationsQuery.data.length > 0 ? (
           <div style={{ display: "grid", gap: "0.9rem" }}>
             {applicationsQuery.data.map((application) => (
-              <article
+              <ApplicationCard
                 key={application.applicationId}
-                style={{
-                  border: "1px solid #d1d5db",
-                  borderRadius: 16,
-                  padding: "1rem 1.1rem",
-                  backgroundColor: "#ffffff",
-                  boxShadow: "0 8px 30px rgba(15, 23, 42, 0.05)",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: "1rem",
-                    flexWrap: "wrap",
-                    marginBottom: "0.4rem",
-                  }}
-                >
-                  <strong style={{ fontSize: "1rem" }}>{application.company}</strong>
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      borderRadius: 999,
-                      padding: "0.2rem 0.65rem",
-                      backgroundColor: "#dcfce7",
-                      color: "#166534",
-                      fontSize: "0.85rem",
-                      fontWeight: 700,
-                      textTransform: "capitalize",
-                    }}
-                  >
-                    {application.status ?? "No status"}
-                  </span>
-                </div>
-
-                <p style={{ margin: "0 0 0.35rem", fontWeight: 600 }}>{application.role}</p>
-                <p style={{ margin: "0 0 0.35rem", color: "#475569" }}>{application.publicId}</p>
-                <p style={{ margin: 0, color: "#64748b", fontSize: "0.9rem" }}>
-                  Created: {formatDate(application.createdAt)}
-                </p>
-
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.75rem",
-                    flexWrap: "wrap",
-                    marginTop: "0.85rem",
-                  }}
-                >
-                  <label style={{ display: "grid", gap: "0.3rem", minWidth: 180 }}>
-                    <span style={{ fontSize: "0.9rem", color: "#475569" }}>Change status</span>
-                    <select
-                      value={statusDrafts[application.applicationId] ?? application.status ?? ""}
-                      onChange={(event) =>
-                        setStatusDrafts((current) => ({
-                          ...current,
-                          [application.applicationId]: event.target.value,
-                        }))
-                      }
-                      style={inputStyle}
-                    >
-                      <option value="" disabled>
-                        Select status
-                      </option>
-                      {statusOptions.map((status) => (
-                        <option key={status} value={status}>
-                          {status}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() => handleStatusChange(application.applicationId)}
-                    disabled={
-                      changeStatusMutation.isPending ||
-                      !statusDrafts[application.applicationId] ||
-                      statusDrafts[application.applicationId] === (application.status ?? "")
-                    }
-                    style={{
-                      border: "none",
-                      borderRadius: 10,
-                      padding: "0.75rem 1rem",
-                      backgroundColor: "#0f766e",
-                      color: "#ffffff",
-                      fontWeight: 700,
-                      cursor: changeStatusMutation.isPending ? "wait" : "pointer",
-                    }}
-                  >
-                    {changeStatusMutation.isPending &&
-                    changeStatusMutation.variables?.applicationId === application.applicationId
-                      ? "Updating..."
-                      : "Update status"}
-                  </button>
-                </div>
-              </article>
+                application={application}
+                statusDraft={statusDrafts[application.applicationId] ?? application.status ?? ""}
+                isUpdatingStatus={
+                  changeStatusMutation.isPending &&
+                  changeStatusMutation.variables?.applicationId === application.applicationId
+                }
+                isAddingNote={
+                  createNoteMutation.isPending &&
+                  createNoteMutation.variables?.applicationId === application.applicationId
+                }
+                statusErrorMessage={
+                  changeStatusMutation.isError &&
+                  changeStatusMutation.variables?.applicationId === application.applicationId
+                    ? (changeStatusMutation.error as Error).message
+                    : undefined
+                }
+                noteErrorMessage={
+                  createNoteMutation.isError &&
+                  createNoteMutation.variables?.applicationId === application.applicationId
+                    ? (createNoteMutation.error as Error).message
+                    : undefined
+                }
+                noteSuccessMessage={
+                  createNoteMutation.isSuccess &&
+                  lastNotedApplicationId === application.applicationId
+                    ? "Note added and timeline refreshed."
+                    : undefined
+                }
+                onStatusDraftChange={(value) =>
+                  setStatusDrafts((current) => ({
+                    ...current,
+                    [application.applicationId]: value,
+                  }))
+                }
+                onStatusSubmit={() => handleStatusChange(application.applicationId)}
+                onNoteSubmit={(text) => handleNoteSubmit(application.applicationId, text)}
+              />
             ))}
           </div>
         ) : null}
 
-        {changeStatusMutation.isError ? (
-          <div style={{ ...panelStyle, color: "#b91c1c", marginTop: "1rem" }}>
-            {(changeStatusMutation.error as Error).message}
+        {changeStatusMutation.isSuccess && lastUpdatedApplicationId ? (
+          <div style={{ ...panelStyle, color: "#0f766e", marginTop: "1rem" }}>
+            Status updated to {changeStatusMutation.data.currentStatus}.
           </div>
         ) : null}
 
-        {changeStatusMutation.isSuccess ? (
+        {createNoteMutation.isSuccess && lastNotedApplicationId ? (
           <div style={{ ...panelStyle, color: "#0f766e", marginTop: "1rem" }}>
-            Status updated to {changeStatusMutation.data.currentStatus}.
+            Note saved and timeline updated.
+          </div>
+        ) : null}
+
+        {changeStatusMutation.isError && !changeStatusMutation.variables?.applicationId ? (
+          <div style={{ ...panelStyle, color: "#b91c1c", marginTop: "1rem" }}>
+            {(changeStatusMutation.error as Error).message}
           </div>
         ) : null}
       </section>
     </main>
   );
 }
-
-const inputStyle = {
-  width: "100%",
-  border: "1px solid #cbd5e1",
-  borderRadius: 10,
-  padding: "0.75rem 0.85rem",
-  font: "inherit",
-  boxSizing: "border-box" as const,
-  backgroundColor: "#ffffff",
-};
-
-const panelStyle = {
-  border: "1px dashed #cbd5e1",
-  borderRadius: 16,
-  padding: "1rem 1.1rem",
-  backgroundColor: "#ffffff",
-};
