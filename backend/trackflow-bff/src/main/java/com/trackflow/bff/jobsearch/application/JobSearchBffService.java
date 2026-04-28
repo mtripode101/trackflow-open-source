@@ -8,6 +8,7 @@ import com.trackflow.bff.jobsearch.api.ApplicationTimelineEntryResponse;
 import com.trackflow.bff.jobsearch.api.ChangeApplicationStatusRequest;
 import com.trackflow.bff.jobsearch.api.CreateApplicationNoteRequest;
 import com.trackflow.bff.jobsearch.api.CreateApplicationRequest;
+import com.trackflow.bff.jobsearch.api.JobSearchStatusOptionResponse;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,13 +25,16 @@ public class JobSearchBffService {
 
     private final RestClient restClient;
     private final JobSearchMvpContext mvpContext;
+    private final JobSearchStatusCatalog statusCatalog;
 
     public JobSearchBffService(
             RestClient.Builder restClientBuilder,
             JobSearchMvpContext mvpContext,
+            JobSearchStatusCatalog statusCatalog,
             @Value("${trackflow.backend.base-url}") String backendBaseUrl
     ) {
         this.mvpContext = mvpContext;
+        this.statusCatalog = statusCatalog;
         this.restClient = restClientBuilder
                 .baseUrl(backendBaseUrl)
                 .build();
@@ -100,6 +104,14 @@ public class JobSearchBffService {
     }
 
     /**
+     * Returns the fixed MVP Job Search statuses exposed to the frontend.
+     * The backend runtime stays generic, while the BFF owns the product-facing vocabulary.
+     */
+    public List<JobSearchStatusOptionResponse> listStatusOptions() {
+        return statusCatalog.listOptions();
+    }
+
+    /**
      * Changes the status of one Job Search application.
      *
      * @param applicationId the application identifier
@@ -110,6 +122,12 @@ public class JobSearchBffService {
             String applicationId,
             ChangeApplicationStatusRequest request
     ) {
+        if (!statusCatalog.supports(request.targetStatus())) {
+            throw new IllegalArgumentException(
+                    "Unsupported Job Search status. Allowed values: saved, applied, interview, offer, rejected."
+            );
+        }
+
         String correlationId = UUID.randomUUID().toString();
 
         BackendChangeRecordStatusRequest backendRequest = new BackendChangeRecordStatusRequest(

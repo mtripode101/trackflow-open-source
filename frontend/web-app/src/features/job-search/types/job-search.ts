@@ -48,3 +48,20 @@ export type ApplicationTimelineEntry = {
   title: string;
   description: string;
 };
+
+export type JobSearchStatusOption = {
+  value: string;
+  label: string;
+};
+
+export type ApiFieldError = {
+  field: string;
+  message: string;
+};
+
+export type ApiErrorPayload = {
+  code?: string;
+  message?: string;
+  error?: string;
+  fieldErrors?: ApiFieldError[];
+};

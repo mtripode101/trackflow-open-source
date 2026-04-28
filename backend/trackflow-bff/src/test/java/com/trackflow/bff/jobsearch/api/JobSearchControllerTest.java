@@ -4,6 +4,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,7 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.BDDMockito.given;
 
-@WebMvcTest(JobSearchController.class)
+@WebMvcTest({JobSearchController.class, JobSearchMetadataController.class})
 class JobSearchControllerTest {
 
     @Autowired
@@ -48,6 +49,20 @@ class JobSearchControllerTest {
                 .andExpect(jsonPath("$[0].status").value("saved"));
 
         verify(jobSearchBffService).listApplications();
+    }
+
+    @Test
+    void listStatusOptionsReturnsTheMvpStatusCatalog() throws Exception {
+        given(jobSearchBffService.listStatusOptions())
+                .willReturn(List.of(
+                        new JobSearchStatusOptionResponse("saved", "Saved"),
+                        new JobSearchStatusOptionResponse("interview", "Interview")
+                ));
+
+        mockMvc.perform(get("/api/v1/job-search/status-options"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].value").value("saved"))
+                .andExpect(jsonPath("$[1].label").value("Interview"));
     }
 
     @Test
@@ -103,6 +118,26 @@ class JobSearchControllerTest {
     }
 
     @Test
+    void changeApplicationStatusReturnsBadRequestWhenStatusIsUnsupported() throws Exception {
+        given(jobSearchBffService.changeApplicationStatus(org.mockito.ArgumentMatchers.eq("app-001"), org.mockito.ArgumentMatchers.any()))
+                .willThrow(new IllegalArgumentException(
+                        "Unsupported Job Search status. Allowed values: saved, applied, interview, offer, rejected."
+                ));
+
+        mockMvc.perform(post("/api/v1/job-search/applications/app-001/status-changes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "targetStatus": "unexpected"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("bad_request"))
+                .andExpect(jsonPath("$.message").value("Unsupported Job Search status. Allowed values: saved, applied, interview, offer, rejected."));
+    }
+
+    @Test
     void addApplicationNoteReturnsCreatedResponse() throws Exception {
         given(jobSearchBffService.addApplicationNote(org.mockito.ArgumentMatchers.eq("app-001"), org.mockito.ArgumentMatchers.any()))
                 .willReturn(new ApplicationNoteResponse(
@@ -149,7 +184,8 @@ class JobSearchControllerTest {
                                   "role": "Backend Engineer"
                                 }
                                 """))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation_error"));
 
         verifyNoInteractions(jobSearchBffService);
     }
