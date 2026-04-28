@@ -2,13 +2,17 @@ package com.trackflow.backend.module.runtime.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
+import com.trackflow.backend.module.runtime.application.impl.ApplicationServiceImpl;
 import com.trackflow.backend.module.runtime.api.ApplicationResponse;
 import com.trackflow.backend.module.runtime.api.CreateApplicationRequest;
+import com.trackflow.backend.module.runtime.api.RecordListItemResponse;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordEntity;
@@ -18,6 +22,7 @@ import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordRep
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordStatusEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordStatusRepository;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,6 +50,12 @@ class ApplicationServiceTest {
     @Mock
     private EventPublisher eventPublisher;
 
+    @Mock
+    private TemplateContextResolver templateContextResolver;
+
+    @Mock
+    private RecordQueryService recordQueryService;
+
     @Captor
     private ArgumentCaptor<RecordEntity> recordCaptor;
 
@@ -64,17 +75,22 @@ class ApplicationServiceTest {
 
     @BeforeEach
     void setUp() {
-        applicationService = new ApplicationService(
+        applicationService = new ApplicationServiceImpl(
                 recordRepository,
                 recordFieldValueRepository,
                 recordStatusRepository,
                 auditLogRepository,
-                eventPublisher
+                eventPublisher,
+                templateContextResolver,
+                recordQueryService
         );
     }
 
     @Test
     void createApplicationStoresRecordFieldsStatusAuditAndEvent() {
+        when(templateContextResolver.resolveRuntimeContext(any(), any(), eq("application")))
+                .thenReturn(new TemplateRuntimeContext("tpl-job-search-v1", "application", "saved"));
+
         CreateApplicationRequest request = new CreateApplicationRequest(
                 "ws-001",
                 "mod-001",
@@ -139,6 +155,9 @@ class ApplicationServiceTest {
 
     @Test
     void createApplicationSkipsOptionalBlankFields() {
+        when(templateContextResolver.resolveRuntimeContext(any(), any(), eq("application")))
+                .thenReturn(new TemplateRuntimeContext("tpl-job-search-v1", "application", "saved"));
+
         CreateApplicationRequest request = new CreateApplicationRequest(
                 "ws-001",
                 "mod-001",
@@ -154,5 +173,26 @@ class ApplicationServiceTest {
 
         verify(recordFieldValueRepository, times(2)).save(any(RecordFieldValueEntity.class));
         verify(eventPublisher).publish(any(DomainEventPayload.class));
+    }
+
+    @Test
+    void listApplicationsDelegatesToGenericRecordQueryService() {
+        List<RecordListItemResponse> expected = List.of(new RecordListItemResponse(
+                "app-001",
+                "APP-001",
+                "Backend Engineer @ Acme",
+                "application",
+                "saved",
+                null,
+                null,
+                Map.of("company", "Acme", "role", "Backend Engineer")
+        ));
+
+        when(recordQueryService.listRecords("ws-001", "mod-001", "application")).thenReturn(expected);
+
+        List<RecordListItemResponse> actual = applicationService.listApplications("ws-001", "mod-001");
+
+        assertThat(actual).isEqualTo(expected);
+        verify(recordQueryService).listRecords("ws-001", "mod-001", "application");
     }
 }
