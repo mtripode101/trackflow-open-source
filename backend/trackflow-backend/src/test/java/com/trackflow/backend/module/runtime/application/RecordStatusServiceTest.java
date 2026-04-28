@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
+import com.trackflow.backend.module.runtime.application.impl.RecordStatusServiceImpl;
 import com.trackflow.backend.module.runtime.api.ChangeRecordStatusRequest;
 import com.trackflow.backend.module.runtime.api.RecordStatusResponse;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;

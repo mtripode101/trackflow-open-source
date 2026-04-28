@@ -1,5 +1,6 @@
-package com.trackflow.backend.module.runtime.application;
+package com.trackflow.backend.module.runtime.application.impl;
 
+import com.trackflow.backend.module.runtime.application.RecordQueryService;
 import com.trackflow.backend.module.runtime.api.RecordListItemResponse;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordFieldValueEntity;
