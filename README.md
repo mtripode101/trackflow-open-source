@@ -2,7 +2,7 @@
 
 TrackFlow is a modular personal process tracking platform.
 
-This repository contains the MVP baseline implementation:
+This repository contains the TrackFlow MVP implementation:
 
 - `frontend/web-app`
 - `backend/trackflow-bff`
@@ -12,9 +12,9 @@ This repository contains the MVP baseline implementation:
 - `docs`
 - `agents`
 
-The first MVP slice focuses on:
+The current MVP flow supports:
 
-`Create application -> change status -> add note -> view timeline`
+`Create application -> list applications -> change status -> add note -> view timeline`
 
 ## Project Guides
 
@@ -36,16 +36,28 @@ Implemented now:
 - BFF and backend baseline
 - PostgreSQL and Flyway setup
 - create application
+- list applications
+- change status
+- add note
+- view timeline
+- BFF status options
+- BFF validation and clearer error responses
 - internal event storage without Kafka
 
 Not implemented yet:
 
-- status change endpoint
-- notes
-- timeline
-- pipeline
 - authentication
 - advanced template logic
+- full template-driven status configuration
+- frontend automated tests
+
+## Current Architecture
+
+- The backend remains a generic runtime-oriented Spring Boot application.
+- The BFF exposes Job Search-friendly APIs and injects the fixed MVP context.
+- The frontend is a React/Vite app and communicates only with the BFF.
+- The MVP timeline is hybrid: domain events describe business actions, while note content comes from the notes table.
+- Kafka, Kubernetes, and a separate event service are not part of the MVP implementation.
 
 ## Quick Start
 
@@ -60,14 +72,23 @@ docker compose -f docker-compose.local.yml up -d
 
 ```powershell
 cd backend/trackflow-backend
-.\mvnw spring-boot:run "-Dspring-boot.run.profiles=local"
+$env:BACKEND_PORT='8096'
+$env:POSTGRES_PORT='5433'
+$env:POSTGRES_DB='trackflow'
+$env:POSTGRES_USER='trackflow'
+$env:POSTGRES_PASSWORD='trackflow'
+$env:JAVA_TOOL_OPTIONS='-Duser.timezone=UTC'
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 4. Start the BFF:
 
 ```powershell
 cd backend/trackflow-bff
-.\mvnw spring-boot:run "-Dspring-boot.run.profiles=local"
+$env:BFF_PORT='8095'
+$env:BACKEND_BASE_URL='http://localhost:8096'
+$env:FRONTEND_ALLOWED_ORIGIN='http://localhost:5173'
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 5. Start the frontend:
@@ -80,8 +101,13 @@ npm run dev
 
 ## First Endpoint
 
-The first endpoint to test is:
+Useful BFF endpoints:
 
 ```text
+GET  http://localhost:8095/api/v1/job-search/applications
 POST http://localhost:8095/api/v1/job-search/applications
+GET  http://localhost:8095/api/v1/job-search/status-options
+POST http://localhost:8095/api/v1/job-search/applications/{applicationId}/status-changes
+POST http://localhost:8095/api/v1/job-search/applications/{applicationId}/notes
+GET  http://localhost:8095/api/v1/job-search/applications/{applicationId}/timeline
 ```

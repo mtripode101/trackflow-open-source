@@ -8,19 +8,28 @@ This project contains the frontend-facing BFF for TrackFlow MVP.
 - inject MVP user context
 - create correlation ids
 - call the backend
+- expose Job Search-friendly APIs
+- expose MVP status options
+- validate unsupported Job Search statuses before calling the backend
+- shape clearer JSON error responses for the frontend
 
 ## Current Status
 
 Implemented:
 
 - create application
+- list applications
+- change application status
+- add application note
+- read application timeline
+- status options endpoint
+- invalid status validation
+- BFF-level error response shape
 
 Not implemented yet:
 
-- status change
-- notes
-- timeline
-- pipeline
+- authentication
+- full template-driven status configuration
 
 ## Requirements
 
@@ -59,7 +68,7 @@ java -jar target/trackflow-bff-0.0.1-SNAPSHOT.jar
 Default local backend URL:
 
 ```text
-http://localhost:8092
+http://localhost:8096
 ```
 
 You can override it with:
@@ -76,8 +85,20 @@ Swagger UI:
 http://localhost:8095/swagger-ui/index.html
 ```
 
-## First Public Endpoint
+## Public Endpoints
 
 ```text
+GET  http://localhost:8095/api/v1/job-search/applications
 POST http://localhost:8095/api/v1/job-search/applications
+GET  http://localhost:8095/api/v1/job-search/status-options
+POST http://localhost:8095/api/v1/job-search/applications/{applicationId}/status-changes
+POST http://localhost:8095/api/v1/job-search/applications/{applicationId}/notes
+GET  http://localhost:8095/api/v1/job-search/applications/{applicationId}/timeline
 ```
+
+## Notes
+
+- The BFF is the frontend entry point for the MVP.
+- The frontend should not call backend internal endpoints directly.
+- The BFF keeps Job Search product language at the edge while the backend stays runtime-oriented.
+- Kafka, Kubernetes, and a separate event service are not part of the MVP implementation.
