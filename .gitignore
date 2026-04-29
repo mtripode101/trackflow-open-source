@@ -5,4 +5,4 @@ dist/
 target/
 .env
 *.log
-
+*.tsbuildinfo
