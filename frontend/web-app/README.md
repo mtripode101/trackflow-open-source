@@ -50,11 +50,19 @@ npm run build
 The current MVP frontend expects:
 
 ```text
-VITE_API_BASE_URL=http://localhost:8090
+VITE_API_BASE_URL=http://localhost:8095
 ```
 
 ## Notes
 
-- The frontend is still a baseline shell.
-- Implemented now: create application backend support is ready through the BFF.
-- Not implemented yet: status change, notes, timeline, and pipeline UI flows.
+- The frontend is a React/Vite MVP application.
+- It consumes only the BFF, not backend internal endpoints.
+- Current supported flow:
+  - create application
+  - list applications
+  - change status
+  - add note
+  - view timeline
+- Status options are loaded from the BFF.
+- Timeline data is displayed from the MVP hybrid timeline: domain events plus note content.
+- Frontend automated tests are not configured yet.

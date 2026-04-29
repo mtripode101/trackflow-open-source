@@ -6,6 +6,8 @@ This project contains the main TrackFlow backend application for MVP.
 
 - runtime record creation
 - status persistence
+- note persistence
+- timeline assembly
 - audit log persistence
 - event log persistence
 
@@ -14,13 +16,19 @@ This project contains the main TrackFlow backend application for MVP.
 Implemented:
 
 - create application
+- list application records
+- change record status
+- add record note
+- read record timeline
+- persist `application.created`
+- persist `application.status_changed`
+- persist `note.created`
 
 Not implemented yet:
 
-- status change
-- notes
-- timeline
-- pipeline
+- authentication
+- full template-driven status configuration
+- advanced template logic
 
 ## Requirements
 
@@ -84,14 +92,22 @@ Swagger UI:
 http://localhost:8096/swagger-ui/index.html
 ```
 
-## First Internal Endpoint
+## Internal Endpoints
 
 ```text
-POST http://localhost:8096/internal/job-search/applications
+GET  http://localhost:8096/api/v1/internal/records
+POST http://localhost:8096/api/v1/internal/records/{recordId}/status-changes
+POST http://localhost:8096/api/v1/internal/records/{recordId}/notes
+GET  http://localhost:8096/api/v1/internal/records/{recordId}/timeline
+POST http://localhost:8096/api/v1/internal/job-search/applications
+GET  http://localhost:8096/api/v1/internal/job-search/applications
 ```
 
 ## Notes
 
-- The backend currently uses fixed MVP values for `moduleInstanceId` and `templateId`.
-- Event storage is internal and PostgreSQL-based.
+- The backend remains generic and runtime-oriented for status, notes, and timeline behavior.
+- Event storage is internal and PostgreSQL-based in the `event_log` schema.
+- The MVP timeline is hybrid: domain events describe business actions, while note content comes from the notes table.
+- Job Search-specific public language belongs at the BFF/frontend edge.
+- Kafka, Kubernetes, and a separate event service are not part of the MVP implementation.
 - For local validation on this machine, run the backend with `JAVA_TOOL_OPTIONS=-Duser.timezone=UTC`.
