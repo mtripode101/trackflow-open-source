@@ -72,3 +72,16 @@ The interactive prompt is recommended when possible.
 ```text
 INFERRED FROM CODE — NEEDS DATABASE CONFIRMATION
 ```
+
+## Docker-based execution
+
+If `mysql` and `mysqldump` are not available in the local Windows PATH, a running Docker MySQL container can still be used safely.
+
+Example read-only checks:
+
+```powershell
+docker exec jobapp-mysql-dev mysql -uroot -p<password> jobapp_db -e "SHOW TABLES;"
+docker exec jobapp-mysql-dev mysqldump -uroot -p<password> --no-data jobapp_db
+```
+
+For Sprint 6, Docker-based export is preferred over installing extra local tooling if the old Job App stack is already running.
