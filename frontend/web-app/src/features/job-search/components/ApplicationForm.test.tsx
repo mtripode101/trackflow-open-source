@@ -3,7 +3,7 @@ import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApplicationForm } from "./ApplicationForm";
-import type { CreateApplicationInput } from "../types/job-search";
+import type { CreateApplicationInput, JobSearchTemplateField } from "../types/job-search";
 
 const initialForm: CreateApplicationInput = {
   company: "",
@@ -15,9 +15,11 @@ const initialForm: CreateApplicationInput = {
 function ApplicationFormHarness({
   onSubmit,
   onChangeSpy,
+  templateFields,
 }: {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onChangeSpy?: (field: keyof CreateApplicationInput, value: string) => void;
+  templateFields?: JobSearchTemplateField[];
 }) {
   const [form, setForm] = useState<CreateApplicationInput>(initialForm);
 
@@ -26,6 +28,7 @@ function ApplicationFormHarness({
       form={form}
       isSubmitting={false}
       isSuccess={false}
+      templateFields={templateFields}
       onSubmit={onSubmit}
       onChange={(field, value) => {
         setForm((current) => ({ ...current, [field]: value }));
@@ -64,6 +67,24 @@ describe("ApplicationForm", () => {
     expect(roleInput).toHaveValue("Backend Engineer");
     expect(handleChange).toHaveBeenNthCalledWith(1, "company", "Acme");
     expect(handleChange).toHaveBeenNthCalledWith(2, "role", "Backend Engineer");
+  });
+
+  it("uses labels from template metadata when provided", () => {
+    const handleSubmit = vi.fn();
+
+    render(
+      <ApplicationFormHarness
+        onSubmit={handleSubmit}
+        templateFields={[
+          { key: "company", label: "Company", type: "text", required: true },
+          { key: "role", label: "Role", type: "text", required: true },
+          { key: "jobLink", label: "Job Link", type: "url", required: false },
+          { key: "notes", label: "Initial Notes", type: "textarea", required: false },
+        ]}
+      />,
+    );
+
+    expect(screen.getByLabelText("Initial Notes")).toBeInTheDocument();
   });
 
   it("calls onSubmit when submitting the form", () => {

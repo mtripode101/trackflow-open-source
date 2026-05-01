@@ -8,6 +8,7 @@ import type {
   CreateApplicationInput,
   CreateApplicationNoteInput,
   JobSearchStatusOption,
+  JobSearchTemplate,
 } from "../types/job-search";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8095";
@@ -49,6 +50,11 @@ export async function fetchApplications(): Promise<ApplicationItem[]> {
 export async function fetchStatusOptions(): Promise<JobSearchStatusOption[]> {
   const response = await fetch(`${apiBaseUrl}/api/v1/job-search/status-options`);
   return readJson<JobSearchStatusOption[]>(response, "Could not load status options.");
+}
+
+export async function fetchJobSearchTemplate(): Promise<JobSearchTemplate> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/job-search/template`);
+  return readJson<JobSearchTemplate>(response, "Could not load the Job Search template.");
 }
 
 export async function createApplication(input: CreateApplicationInput): Promise<ApplicationItem> {

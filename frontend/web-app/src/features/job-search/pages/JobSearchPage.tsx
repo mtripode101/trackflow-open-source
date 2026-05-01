@@ -5,7 +5,7 @@ import {
   createApplication,
   createApplicationNote,
   fetchApplications,
-  fetchStatusOptions,
+  fetchJobSearchTemplate,
 } from "../api/job-search-api";
 import { jobSearchQueryKeys } from "../api/query-keys";
 import { ApplicationCard } from "../components/ApplicationCard";
@@ -34,9 +34,9 @@ export function JobSearchPage() {
     queryFn: fetchApplications,
   });
 
-  const statusOptionsQuery = useQuery({
-    queryKey: jobSearchQueryKeys.statusOptions,
-    queryFn: fetchStatusOptions,
+  const templateQuery = useQuery({
+    queryKey: jobSearchQueryKeys.template,
+    queryFn: fetchJobSearchTemplate,
   });
 
   const createApplicationMutation = useMutation({
@@ -142,10 +142,15 @@ export function JobSearchPage() {
         >
           TrackFlow MVP
         </p>
-        <h1 style={{ margin: "0.35rem 0 0.75rem", fontSize: "2rem" }}>Job Search Applications</h1>
+        <h1 style={{ margin: "0.35rem 0 0.75rem", fontSize: "2rem" }}>
+          {templateQuery.data?.name ?? "Job Search"} Applications
+        </h1>
         <p style={{ margin: 0, lineHeight: 1.6, maxWidth: 760 }}>
-          This Sprint 3 page keeps the MVP flow usable and easier to validate: create
-          applications, update status, add notes, and scan the timeline without leaving the list.
+          {templateQuery.data?.description ??
+            "Create applications, update status, add notes, and scan the timeline without leaving the list."}
+        </p>
+        <p style={{ margin: "0.65rem 0 0", color: "#64748b", fontSize: "0.9rem" }}>
+          Template: {templateQuery.data?.templateId ?? "loading"}
         </p>
       </header>
 
@@ -158,6 +163,7 @@ export function JobSearchPage() {
             ? (createApplicationMutation.error as Error).message
             : undefined
         }
+        templateFields={templateQuery.data?.fields}
         onChange={handleApplicationFormChange}
         onSubmit={handleSubmit}
       />
@@ -175,11 +181,11 @@ export function JobSearchPage() {
           <div style={{ display: "grid", gap: "0.2rem" }}>
             <h2 style={{ margin: 0, fontSize: "1.15rem" }}>Applications</h2>
             <span style={{ color: "#64748b", fontSize: "0.9rem" }}>
-              Status options come from the BFF so the UI stays aligned with MVP product rules.
+              Status options come from template metadata so the UI stays aligned with MVP product rules.
             </span>
-            {statusOptionsQuery.isLoading ? (
+            {templateQuery.isLoading ? (
               <span style={{ color: "#0f766e", fontSize: "0.85rem" }}>
-                Loading status options...
+                Loading template metadata...
               </span>
             ) : null}
           </div>
@@ -223,11 +229,11 @@ export function JobSearchPage() {
                 key={application.applicationId}
                 application={application}
                 statusDraft={statusDrafts[application.applicationId] ?? application.status ?? ""}
-                statusOptions={statusOptionsQuery.data ?? []}
-                isLoadingStatusOptions={statusOptionsQuery.isLoading}
+                statusOptions={templateQuery.data?.statuses ?? []}
+                isLoadingStatusOptions={templateQuery.isLoading}
                 statusOptionsError={
-                  statusOptionsQuery.isError
-                    ? (statusOptionsQuery.error as Error).message
+                  templateQuery.isError
+                    ? (templateQuery.error as Error).message
                     : undefined
                 }
                 isUpdatingStatus={

@@ -9,12 +9,14 @@ import com.trackflow.bff.jobsearch.api.ChangeApplicationStatusRequest;
 import com.trackflow.bff.jobsearch.api.CreateApplicationNoteRequest;
 import com.trackflow.bff.jobsearch.api.CreateApplicationRequest;
 import com.trackflow.bff.jobsearch.api.JobSearchStatusOptionResponse;
+import com.trackflow.bff.jobsearch.api.JobSearchTemplateFieldResponse;
+import com.trackflow.bff.jobsearch.api.JobSearchTemplateResponse;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Service;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -23,18 +25,17 @@ import org.springframework.web.client.RestClient;
 @Service
 public class JobSearchBffService {
 
+    private static final String JOB_SEARCH_TEMPLATE_ID = "job-search";
+
     private final RestClient restClient;
     private final JobSearchMvpContext mvpContext;
-    private final JobSearchStatusCatalog statusCatalog;
 
     public JobSearchBffService(
             RestClient.Builder restClientBuilder,
             JobSearchMvpContext mvpContext,
-            JobSearchStatusCatalog statusCatalog,
             @Value("${trackflow.backend.base-url}") String backendBaseUrl
     ) {
         this.mvpContext = mvpContext;
-        this.statusCatalog = statusCatalog;
         this.restClient = restClientBuilder
                 .baseUrl(backendBaseUrl)
                 .build();
@@ -104,11 +105,42 @@ public class JobSearchBffService {
     }
 
     /**
-     * Returns the fixed MVP Job Search statuses exposed to the frontend.
-     * The backend runtime stays generic, while the BFF owns the product-facing vocabulary.
+     * Returns the seeded Job Search template exposed to the frontend.
+     * Sprint 5 keeps the UI simple while proving the flow is backed by template metadata.
+     */
+    public JobSearchTemplateResponse getTemplate() {
+        BackendTemplateResponse backendTemplate = restClient.get()
+                .uri("/api/v1/internal/templates/{templateId}", JOB_SEARCH_TEMPLATE_ID)
+                .retrieve()
+                .body(BackendTemplateResponse.class);
+
+        if (backendTemplate == null) {
+            throw new IllegalStateException("Backend returned an empty template response.");
+        }
+
+        return new JobSearchTemplateResponse(
+                backendTemplate.templateId(),
+                backendTemplate.name(),
+                backendTemplate.description(),
+                backendTemplate.fields().stream()
+                        .map(field -> new JobSearchTemplateFieldResponse(
+                                field.key(),
+                                field.label(),
+                                field.type(),
+                                field.required()
+                        ))
+                        .toList(),
+                backendTemplate.statuses().stream()
+                        .map(status -> new JobSearchStatusOptionResponse(status.value(), status.label()))
+                        .toList()
+        );
+    }
+
+    /**
+     * Returns Job Search statuses from template metadata instead of a separate status list.
      */
     public List<JobSearchStatusOptionResponse> listStatusOptions() {
-        return statusCatalog.listOptions();
+        return getTemplate().statuses();
     }
 
     /**
@@ -122,9 +154,11 @@ public class JobSearchBffService {
             String applicationId,
             ChangeApplicationStatusRequest request
     ) {
-        if (!statusCatalog.supports(request.targetStatus())) {
+        List<JobSearchStatusOptionResponse> statusOptions = listStatusOptions();
+
+        if (!supportsStatus(statusOptions, request.targetStatus())) {
             throw new IllegalArgumentException(
-                    "Unsupported Job Search status. Allowed values: saved, applied, interview, offer, rejected."
+                    "Unsupported Job Search status. Allowed values: " + allowedStatusValues(statusOptions) + "."
             );
         }
 
@@ -228,5 +262,13 @@ public class JobSearchBffService {
                         entry.description()
                 ))
                 .toList();
+    }
+
+    private boolean supportsStatus(List<JobSearchStatusOptionResponse> statusOptions, String status) {
+        return statusOptions.stream().anyMatch(option -> option.value().equals(status));
+    }
+
+    private String allowedStatusValues(List<JobSearchStatusOptionResponse> statusOptions) {
+        return String.join(", ", statusOptions.stream().map(JobSearchStatusOptionResponse::value).toList());
     }
 }
