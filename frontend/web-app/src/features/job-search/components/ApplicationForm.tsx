@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import type { CreateApplicationInput } from "../types/job-search";
+import type { CreateApplicationInput, JobSearchTemplateField } from "../types/job-search";
 import { inputStyle, primaryButtonStyle } from "../utils/presentation";
 
 type ApplicationFormProps = {
@@ -7,6 +7,7 @@ type ApplicationFormProps = {
   isSubmitting: boolean;
   isSuccess: boolean;
   errorMessage?: string;
+  templateFields?: JobSearchTemplateField[];
   onChange: (field: keyof CreateApplicationInput, value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 };
@@ -16,9 +17,14 @@ export function ApplicationForm({
   isSubmitting,
   isSuccess,
   errorMessage,
+  templateFields = [],
   onChange,
   onSubmit,
 }: ApplicationFormProps) {
+  // Sprint 5 reads labels from template metadata without turning the MVP into a form builder yet.
+  const labelFor = (key: keyof CreateApplicationInput, fallback: string) =>
+    templateFields.find((field) => field.key === key)?.label ?? fallback;
+
   return (
     <section
       style={{
@@ -38,7 +44,7 @@ export function ApplicationForm({
         }}
       >
         <label style={{ display: "grid", gap: "0.35rem" }}>
-          <span>Company</span>
+          <span>{labelFor("company", "Company")}</span>
           <input
             required
             value={form.company}
@@ -48,7 +54,7 @@ export function ApplicationForm({
         </label>
 
         <label style={{ display: "grid", gap: "0.35rem" }}>
-          <span>Role</span>
+          <span>{labelFor("role", "Role")}</span>
           <input
             required
             value={form.role}
@@ -58,7 +64,7 @@ export function ApplicationForm({
         </label>
 
         <label style={{ display: "grid", gap: "0.35rem" }}>
-          <span>Job Link</span>
+          <span>{labelFor("jobLink", "Job Link")}</span>
           <input
             value={form.jobLink}
             onChange={(event) => onChange("jobLink", event.target.value)}
@@ -67,7 +73,7 @@ export function ApplicationForm({
         </label>
 
         <label style={{ display: "grid", gap: "0.35rem" }}>
-          <span>Notes</span>
+          <span>{labelFor("notes", "Notes")}</span>
           <textarea
             value={form.notes}
             onChange={(event) => onChange("notes", event.target.value)}

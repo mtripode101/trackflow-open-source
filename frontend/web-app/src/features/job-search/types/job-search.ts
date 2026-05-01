@@ -54,6 +54,21 @@ export type JobSearchStatusOption = {
   label: string;
 };
 
+export type JobSearchTemplateField = {
+  key: keyof CreateApplicationInput;
+  label: string;
+  type: "text" | "url" | "textarea";
+  required: boolean;
+};
+
+export type JobSearchTemplate = {
+  templateId: string;
+  name: string;
+  description: string;
+  fields: JobSearchTemplateField[];
+  statuses: JobSearchStatusOption[];
+};
+
 export type ApiFieldError = {
   field: string;
   message: string;

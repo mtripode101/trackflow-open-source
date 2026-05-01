@@ -27,7 +27,7 @@ const application: ApplicationItem = {
 };
 
 const statusOptions: JobSearchStatusOption[] = [
-  { value: "saved", label: "Saved" },
+  { value: "saved", label: "Saved from template" },
   { value: "applied", label: "Applied" },
 ];
 
@@ -56,7 +56,7 @@ function ApplicationCardHarness({
 }
 
 describe("ApplicationCard", () => {
-  it("renders company, role, and current status", () => {
+  it("renders company, role, and the current status label from template metadata", () => {
     render(
       <ApplicationCardHarness
         onStatusSubmit={vi.fn()}
@@ -66,7 +66,7 @@ describe("ApplicationCard", () => {
 
     expect(screen.getByText("Acme")).toBeInTheDocument();
     expect(screen.getByText("Backend Engineer")).toBeInTheDocument();
-    expect(screen.getByText("Saved", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("Saved from template", { selector: "span" })).toBeInTheDocument();
   });
 
   it("keeps status update disabled when selected status matches the current status", () => {

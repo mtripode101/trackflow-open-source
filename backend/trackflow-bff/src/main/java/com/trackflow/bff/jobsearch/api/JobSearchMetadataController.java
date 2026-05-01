@@ -22,8 +22,14 @@ public class JobSearchMetadataController {
         this.jobSearchBffService = jobSearchBffService;
     }
 
+    @GetMapping("/template")
+    @Operation(summary = "Get the seeded Job Search template metadata")
+    public JobSearchTemplateResponse getTemplate() {
+        return jobSearchBffService.getTemplate();
+    }
+
     @GetMapping("/status-options")
-    @Operation(summary = "List the allowed Job Search status options for the MVP")
+    @Operation(summary = "List the allowed Job Search status options from the template")
     public List<JobSearchStatusOptionResponse> listStatusOptions() {
         return jobSearchBffService.listStatusOptions();
     }

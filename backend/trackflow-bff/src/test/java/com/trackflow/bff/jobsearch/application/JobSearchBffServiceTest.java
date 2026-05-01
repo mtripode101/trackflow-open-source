@@ -17,6 +17,7 @@ import com.trackflow.bff.jobsearch.api.ApplicationTimelineEntryResponse;
 import com.trackflow.bff.jobsearch.api.ChangeApplicationStatusRequest;
 import com.trackflow.bff.jobsearch.api.CreateApplicationNoteRequest;
 import com.trackflow.bff.jobsearch.api.CreateApplicationRequest;
+import com.trackflow.bff.jobsearch.api.JobSearchTemplateResponse;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,13 +39,42 @@ class JobSearchBffServiceTest {
         jobSearchBffService = new JobSearchBffService(
                 builder,
                 new JobSearchMvpContext(),
-                new JobSearchStatusCatalog(),
                 "http://localhost:8096"
         );
     }
 
     @Test
-    void listStatusOptionsReturnsTheFixedMvpCatalog() {
+    void getTemplateReturnsBackendTemplateMetadataInJobSearchShape() {
+        expectTemplateRequest();
+
+        JobSearchTemplateResponse response = jobSearchBffService.getTemplate();
+
+        assertThat(response.templateId()).isEqualTo("job-search");
+        assertThat(response.name()).isEqualTo("Job Search");
+        assertThat(response.fields())
+                .extracting(field -> field.key() + ":" + field.label())
+                .containsExactly(
+                        "company:Company",
+                        "role:Role",
+                        "jobLink:Job Link",
+                        "notes:Initial Notes"
+                );
+        assertThat(response.statuses())
+                .extracting(option -> option.value() + ":" + option.label())
+                .containsExactly(
+                        "saved:Saved",
+                        "applied:Applied",
+                        "interview:Interview",
+                        "offer:Offer",
+                        "rejected:Rejected"
+                );
+        server.verify();
+    }
+
+    @Test
+    void listStatusOptionsReturnsStatusesFromTemplateMetadata() {
+        expectTemplateRequest();
+
         assertThat(jobSearchBffService.listStatusOptions())
                 .extracting(option -> option.value() + ":" + option.label())
                 .containsExactly(
@@ -54,6 +84,7 @@ class JobSearchBffServiceTest {
                         "offer:Offer",
                         "rejected:Rejected"
                 );
+        server.verify();
     }
 
     @Test
@@ -127,6 +158,8 @@ class JobSearchBffServiceTest {
 
     @Test
     void changeApplicationStatusForwardsToGenericRuntimeEndpoint() {
+        expectTemplateRequest();
+
         server.expect(requestTo("http://localhost:8096/api/v1/internal/records/app-001/status-changes"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().string(allOf(
@@ -157,12 +190,15 @@ class JobSearchBffServiceTest {
 
     @Test
     void changeApplicationStatusRejectsUnsupportedStatusesBeforeCallingTheBackend() {
+        expectTemplateRequest();
+
         assertThatThrownBy(() -> jobSearchBffService.changeApplicationStatus(
                 "app-001",
                 new ChangeApplicationStatusRequest("unknown")
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Unsupported Job Search status. Allowed values: saved, applied, interview, offer, rejected.");
+        server.verify();
     }
 
     @Test
@@ -217,5 +253,30 @@ class JobSearchBffServiceTest {
         assertThat(response).hasSize(1);
         assertThat(response.get(0).entryType()).isEqualTo("application.created");
         server.verify();
+    }
+
+    private void expectTemplateRequest() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/templates/job-search"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {
+                          "templateId": "job-search",
+                          "name": "Job Search",
+                          "description": "Track job applications through statuses, notes, and timeline events.",
+                          "fields": [
+                            { "key": "company", "label": "Company", "type": "text", "required": true },
+                            { "key": "role", "label": "Role", "type": "text", "required": true },
+                            { "key": "jobLink", "label": "Job Link", "type": "url", "required": false },
+                            { "key": "notes", "label": "Initial Notes", "type": "textarea", "required": false }
+                          ],
+                          "statuses": [
+                            { "value": "saved", "label": "Saved" },
+                            { "value": "applied", "label": "Applied" },
+                            { "value": "interview", "label": "Interview" },
+                            { "value": "offer", "label": "Offer" },
+                            { "value": "rejected", "label": "Rejected" }
+                          ]
+                        }
+                        """, MediaType.APPLICATION_JSON));
     }
 }

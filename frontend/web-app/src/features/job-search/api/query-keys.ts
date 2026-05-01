@@ -4,6 +4,7 @@
  */
 export const jobSearchQueryKeys = {
   applications: ["job-search", "applications"] as const,
+  template: ["job-search", "template"] as const,
   statusOptions: ["job-search", "status-options"] as const,
   timeline: (applicationId: string) => ["job-search", "timeline", applicationId] as const,
 };

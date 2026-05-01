@@ -66,6 +66,24 @@ class JobSearchControllerTest {
     }
 
     @Test
+    void getTemplateReturnsJobSearchMetadata() throws Exception {
+        given(jobSearchBffService.getTemplate())
+                .willReturn(new JobSearchTemplateResponse(
+                        "job-search",
+                        "Job Search",
+                        "Track job applications through statuses, notes, and timeline events.",
+                        List.of(new JobSearchTemplateFieldResponse("company", "Company", "text", true)),
+                        List.of(new JobSearchStatusOptionResponse("saved", "Saved"))
+                ));
+
+        mockMvc.perform(get("/api/v1/job-search/template"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.templateId").value("job-search"))
+                .andExpect(jsonPath("$.fields[0].key").value("company"))
+                .andExpect(jsonPath("$.statuses[0].value").value("saved"));
+    }
+
+    @Test
     void createApplicationReturnsCreatedResponse() throws Exception {
         given(jobSearchBffService.createApplication(org.mockito.ArgumentMatchers.any()))
                 .willReturn(new ApplicationResponse(

@@ -3,7 +3,6 @@ import type { ApplicationItem, JobSearchStatusOption } from "../types/job-search
 import { formatDate } from "../utils/format";
 import {
   getStatusAppearance,
-  getStatusLabel,
   inputStyle,
   panelStyle,
   primaryButtonStyle,
@@ -44,6 +43,9 @@ export function ApplicationCard({
   const [noteText, setNoteText] = useState("");
   const [timelineVisible, setTimelineVisible] = useState(false);
   const statusAppearance = getStatusAppearance(application.status);
+  // The badge now follows template metadata so the current label matches the dropdown options.
+  const currentStatusLabel =
+    statusOptions.find((option) => option.value === application.status)?.label ?? "No status";
 
   async function handleNoteSubmit() {
     if (!noteText.trim()) {
@@ -94,7 +96,7 @@ export function ApplicationCard({
             fontWeight: 700,
           }}
         >
-          {getStatusLabel(application.status)}
+          {currentStatusLabel}
         </span>
       </div>
 
