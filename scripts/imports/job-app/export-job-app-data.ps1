@@ -22,7 +22,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# This script exports one selected MySQL table to a CSV file using a read-only SELECT.
+# This script exports one selected MySQL table to TSV using a read-only SELECT.
+# It intentionally preserves tab delimiters instead of doing unsafe tab-to-comma CSV conversion.
 function Get-PasswordValue {
     if ($PromptForPassword) {
         $securePassword = Read-Host "Enter MySQL password" -AsSecureString
@@ -37,17 +38,15 @@ $password = Get-PasswordValue
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
-$outputFile = Join-Path $OutputDir "$Table.csv"
+$outputFile = Join-Path $OutputDir "$Table.tsv"
 
 $dataArgs = @("--host=$DbHost", "--port=$Port", "--user=$User")
 if (-not [string]::IsNullOrWhiteSpace($password)) {
     $dataArgs += "--password=$password"
 }
-$dataArgs += @("--batch", "--raw", "-e", "SELECT * FROM $Table;", $Database)
+$dataArgs += @("--batch", "--quick", "-e", "SELECT * FROM $Table;", $Database)
 
-& mysql @dataArgs |
-    ForEach-Object { $_ -replace "`t", "," } |
-    Set-Content -Path $outputFile
+& mysql @dataArgs | Set-Content -Path $outputFile
 
-Write-Host "CSV export completed."
-Write-Host "CSV file: $outputFile"
+Write-Host "TSV export completed."
+Write-Host "TSV file: $outputFile"
