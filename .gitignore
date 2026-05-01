@@ -6,3 +6,6 @@ target/
 .env
 *.log
 *.tsbuildinfo
+.local/
+imports/**/*.csv
+imports/**/*.sql
