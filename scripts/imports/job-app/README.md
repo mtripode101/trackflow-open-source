@@ -90,19 +90,19 @@ Docker local may contain different or less representative data and must be inten
 
 ## Safe Sprint 7 TSV export
 
-Use this helper to create safe import input from Docker dev:
+Use this helper to create safe import input from Docker dev for the import prototype default path:
 
 ```powershell
 cd C:\internalProject\trackflow
-.\scripts\imports\job-app\export-job-app-dev-input.ps1
+.\scripts\imports\job-app\export-job-app-dev-input.ps1 -OutputDir ".local/imports/job-app"
 ```
 
 Expected local outputs:
 
 ```text
-.local/imports/job-app/import-input/job_application.tsv
-.local/imports/job-app/import-input/company.tsv
-.local/imports/job-app/import-input/position.tsv
+.local/imports/job-app/job_application.tsv
+.local/imports/job-app/company.tsv
+.local/imports/job-app/position.tsv
 ```
 
 The script uses MySQL batch output as TSV. It does not use fake CSV conversion and does not replace tabs with commas.
@@ -125,6 +125,34 @@ position: 154
 ```
 
 The validator reports file, source environment, source container, source database, expected columns, logical rows parsed, and invalid rows.
+
+## Sprint 7 dry-run import prototype
+
+Run the prototype in dry-run mode:
+
+```powershell
+cd C:\internalProject\trackflow
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\imports\job-app\import-job-app-sample.ps1
+```
+
+Default behavior:
+
+```text
+DryRun: true
+Limit: 5
+InputDir: C:\internalProject\trackflow\.local\imports\job-app
+OutputDir: C:\internalProject\trackflow\.local\imports\job-app\results
+```
+
+Dry-run reads TSV, joins company and position, maps statuses, builds the same payloads as real import, prints planned `WOULD_IMPORT` actions, and writes a local result report. It makes zero BFF write calls.
+
+Real import requires explicit opt-in:
+
+```powershell
+.\scripts\imports\job-app\import-job-app-sample.ps1 -DryRun:$false
+```
+
+Do not run real import until the dry-run report has been reviewed.
 
 ## Notes
 
