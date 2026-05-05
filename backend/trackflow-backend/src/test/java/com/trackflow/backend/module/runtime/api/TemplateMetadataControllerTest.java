@@ -30,6 +30,7 @@ class TemplateMetadataControllerTest {
         given(templateMetadataService.getTemplate("job-search"))
                 .willReturn(new TemplateMetadata(
                         "job-search",
+                        1,
                         "Job Search",
                         "Track job applications through statuses, notes, and timeline events.",
                         List.of(new TemplateFieldMetadata("company", "Company", "text", true)),

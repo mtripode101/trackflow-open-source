@@ -1,7 +1,9 @@
 package com.trackflow.backend.module.runtime.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +19,7 @@ import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordRep
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordStatusEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordStatusRepository;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +47,9 @@ class RecordStatusServiceTest {
     @Mock
     private TemplateContextResolver templateContextResolver;
 
+    @Mock
+    private TemplateMetadataService templateMetadataService;
+
     @Captor
     private ArgumentCaptor<RecordStatusEntity> statusCaptor;
 
@@ -62,7 +68,8 @@ class RecordStatusServiceTest {
                 recordStatusRepository,
                 auditLogRepository,
                 eventPublisher,
-                templateContextResolver
+                templateContextResolver,
+                templateMetadataService
         );
     }
 
@@ -92,7 +99,9 @@ class RecordStatusServiceTest {
                         "user-001"
                 )));
         when(templateContextResolver.resolveRuntimeContext("ws-001", "mod-001", "application"))
-                .thenReturn(new TemplateRuntimeContext("tpl-job-search-v1", "application", "saved"));
+                .thenReturn(new TemplateRuntimeContext("job-search", 1, "application", "saved"));
+        when(templateMetadataService.getTemplate("job-search"))
+                .thenReturn(jobSearchTemplate());
 
         RecordStatusResponse response = recordStatusService.changeStatus(
                 "app-001",
@@ -106,10 +115,62 @@ class RecordStatusServiceTest {
         assertThat(statusCaptor.getValue().getStatus()).isEqualTo("applied");
         assertThat(auditCaptor.getValue().getAction()).isEqualTo("application.status_changed");
         assertThat(eventCaptor.getValue().eventType()).isEqualTo("application.status_changed");
+        assertThat(eventCaptor.getValue().templateId()).isEqualTo("job-search");
         assertThat(eventCaptor.getValue().payload())
                 .containsEntry("previousStatus", "saved")
                 .containsEntry("newStatus", "applied");
         assertThat(response.previousStatus()).isEqualTo("saved");
         assertThat(response.currentStatus()).isEqualTo("applied");
+    }
+
+    @Test
+    void changeStatusRejectsUnsupportedStatusBeforePersistingChanges() {
+        RecordEntity record = new RecordEntity(
+                "app-001",
+                "ws-001",
+                "mod-001",
+                "application",
+                "APP-001",
+                "Backend Engineer @ Acme",
+                false,
+                OffsetDateTime.parse("2026-04-27T13:00:19Z"),
+                OffsetDateTime.parse("2026-04-27T13:00:19Z"),
+                null
+        );
+
+        when(recordRepository.findByIdAndWorkspaceIdAndModuleInstanceIdAndDeletedFalse("app-001", "ws-001", "mod-001"))
+                .thenReturn(Optional.of(record));
+        when(templateContextResolver.resolveRuntimeContext("ws-001", "mod-001", "application"))
+                .thenReturn(new TemplateRuntimeContext("job-search", 1, "application", "saved"));
+        when(templateMetadataService.getTemplate("job-search"))
+                .thenReturn(jobSearchTemplate());
+
+        assertThatThrownBy(() -> recordStatusService.changeStatus(
+                "app-001",
+                new ChangeRecordStatusRequest("ws-001", "mod-001", "unsupported", "user-001", "corr-001")
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unsupported status for template job-search. Allowed values: saved, applied, interview, offer, rejected.");
+
+        verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
+        verify(auditLogRepository, never()).save(any(AuditLogEntity.class));
+        verify(eventPublisher, never()).publish(any(DomainEventPayload.class));
+    }
+
+    private TemplateMetadata jobSearchTemplate() {
+        return new TemplateMetadata(
+                "job-search",
+                1,
+                "Job Search",
+                "Track job applications through statuses, notes, and timeline events.",
+                List.of(),
+                List.of(
+                        new TemplateStatusMetadata("saved", "Saved"),
+                        new TemplateStatusMetadata("applied", "Applied"),
+                        new TemplateStatusMetadata("interview", "Interview"),
+                        new TemplateStatusMetadata("offer", "Offer"),
+                        new TemplateStatusMetadata("rejected", "Rejected")
+                )
+        );
     }
 }

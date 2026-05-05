@@ -38,7 +38,7 @@ class PostgresEventPublisherTest {
                 "application",
                 "corr-001",
                 "cmd-rec-001",
-                "tpl-job-search-v1",
+                "job-search",
                 "user-001",
                 Map.of("company", "Acme", "role", "Backend Engineer")
         );

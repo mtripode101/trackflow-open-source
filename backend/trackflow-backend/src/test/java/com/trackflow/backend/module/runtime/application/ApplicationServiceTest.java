@@ -89,7 +89,7 @@ class ApplicationServiceTest {
     @Test
     void createApplicationStoresRecordFieldsStatusAuditAndEvent() {
         when(templateContextResolver.resolveRuntimeContext(any(), any(), eq("application")))
-                .thenReturn(new TemplateRuntimeContext("tpl-job-search-v1", "application", "saved"));
+                .thenReturn(new TemplateRuntimeContext("job-search", 1, "application", "saved"));
 
         CreateApplicationRequest request = new CreateApplicationRequest(
                 "ws-001",
@@ -138,6 +138,7 @@ class ApplicationServiceTest {
         assertThat(eventPayload.workspaceId()).isEqualTo("ws-001");
         assertThat(eventPayload.moduleInstanceId()).isEqualTo("mod-001");
         assertThat(eventPayload.recordType()).isEqualTo("application");
+        assertThat(eventPayload.templateId()).isEqualTo("job-search");
         assertThat(eventPayload.actorId()).isEqualTo("user-001");
         assertThat(eventPayload.payload())
                 .containsEntry("company", "Acme")
@@ -156,7 +157,7 @@ class ApplicationServiceTest {
     @Test
     void createApplicationSkipsOptionalBlankFields() {
         when(templateContextResolver.resolveRuntimeContext(any(), any(), eq("application")))
-                .thenReturn(new TemplateRuntimeContext("tpl-job-search-v1", "application", "saved"));
+                .thenReturn(new TemplateRuntimeContext("job-search", 1, "application", "saved"));
 
         CreateApplicationRequest request = new CreateApplicationRequest(
                 "ws-001",

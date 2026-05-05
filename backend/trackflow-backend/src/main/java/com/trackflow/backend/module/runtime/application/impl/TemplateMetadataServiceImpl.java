@@ -18,11 +18,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class TemplateMetadataServiceImpl implements TemplateMetadataService {
 
     private static final String JOB_SEARCH_TEMPLATE_ID = "job-search";
+    private static final int JOB_SEARCH_TEMPLATE_VERSION = 1;
 
     private final Map<String, TemplateMetadata> templates = Map.of(
             JOB_SEARCH_TEMPLATE_ID,
             new TemplateMetadata(
                     JOB_SEARCH_TEMPLATE_ID,
+                    JOB_SEARCH_TEMPLATE_VERSION,
                     "Job Search",
                     "Track job applications through statuses, notes, and timeline events.",
                     List.of(
