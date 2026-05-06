@@ -72,6 +72,14 @@ class JobSearchBffServiceTest {
     }
 
     @Test
+    void fixedMvpContextUsesNormalizedTemplateIdentityAndVersion() {
+        JobSearchMvpContext context = new JobSearchMvpContext();
+
+        assertThat(context.templateId()).isEqualTo("job-search");
+        assertThat(context.templateVersion()).isEqualTo(1);
+    }
+
+    @Test
     void listStatusOptionsReturnsStatusesFromTemplateMetadata() {
         expectTemplateRequest();
 

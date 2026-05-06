@@ -25,8 +25,6 @@ import org.springframework.web.client.RestClient;
 @Service
 public class JobSearchBffService {
 
-    private static final String JOB_SEARCH_TEMPLATE_ID = "job-search";
-
     private final RestClient restClient;
     private final JobSearchMvpContext mvpContext;
 
@@ -110,7 +108,7 @@ public class JobSearchBffService {
      */
     public JobSearchTemplateResponse getTemplate() {
         BackendTemplateResponse backendTemplate = restClient.get()
-                .uri("/api/v1/internal/templates/{templateId}", JOB_SEARCH_TEMPLATE_ID)
+                .uri("/api/v1/internal/templates/{templateId}", mvpContext.templateId())
                 .retrieve()
                 .body(BackendTemplateResponse.class);
 

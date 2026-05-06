@@ -4,7 +4,9 @@ import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
 import com.trackflow.backend.module.runtime.application.RecordStatusService;
 import com.trackflow.backend.module.runtime.application.TemplateContextResolver;
+import com.trackflow.backend.module.runtime.application.TemplateMetadataService;
 import com.trackflow.backend.module.runtime.application.TemplateRuntimeContext;
+import com.trackflow.backend.module.runtime.application.TemplateStatusMetadata;
 import com.trackflow.backend.module.runtime.api.ChangeRecordStatusRequest;
 import com.trackflow.backend.module.runtime.api.RecordStatusResponse;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;
@@ -16,6 +18,7 @@ import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordSta
 import jakarta.transaction.Transactional;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -33,19 +36,22 @@ public class RecordStatusServiceImpl implements RecordStatusService {
     private final AuditLogRepository auditLogRepository;
     private final EventPublisher eventPublisher;
     private final TemplateContextResolver templateContextResolver;
+    private final TemplateMetadataService templateMetadataService;
 
     public RecordStatusServiceImpl(
             RecordRepository recordRepository,
             RecordStatusRepository recordStatusRepository,
             AuditLogRepository auditLogRepository,
             EventPublisher eventPublisher,
-            TemplateContextResolver templateContextResolver
+            TemplateContextResolver templateContextResolver,
+            TemplateMetadataService templateMetadataService
     ) {
         this.recordRepository = recordRepository;
         this.recordStatusRepository = recordStatusRepository;
         this.auditLogRepository = auditLogRepository;
         this.eventPublisher = eventPublisher;
         this.templateContextResolver = templateContextResolver;
+        this.templateMetadataService = templateMetadataService;
     }
 
     @Override
@@ -57,6 +63,13 @@ public class RecordStatusServiceImpl implements RecordStatusService {
                         request.moduleInstanceId()
                 )
                 .orElseThrow(() -> new IllegalArgumentException("Record not found for the provided runtime context."));
+
+        TemplateRuntimeContext runtimeContext = templateContextResolver.resolveRuntimeContext(
+                request.workspaceId(),
+                request.moduleInstanceId(),
+                record.getRecordType()
+        );
+        validateTargetStatus(request.targetStatus(), runtimeContext);
 
         OffsetDateTime now = OffsetDateTime.now();
         String previousStatus = recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc(recordId)
@@ -91,12 +104,6 @@ public class RecordStatusServiceImpl implements RecordStatusService {
                 now
         ));
 
-        TemplateRuntimeContext runtimeContext = templateContextResolver.resolveRuntimeContext(
-                request.workspaceId(),
-                request.moduleInstanceId(),
-                record.getRecordType()
-        );
-
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("publicId", record.getPublicId());
         payload.put("title", record.getTitle());
@@ -127,5 +134,25 @@ public class RecordStatusServiceImpl implements RecordStatusService {
                 request.targetStatus(),
                 now
         );
+    }
+
+    private void validateTargetStatus(String targetStatus, TemplateRuntimeContext runtimeContext) {
+        List<TemplateStatusMetadata> allowedStatuses = templateMetadataService
+                .getTemplate(runtimeContext.templateId())
+                .statuses();
+
+        boolean supportedStatus = allowedStatuses.stream()
+                .anyMatch(status -> status.value().equals(targetStatus));
+
+        if (!supportedStatus) {
+            throw new IllegalArgumentException(
+                    "Unsupported status for template " + runtimeContext.templateId()
+                            + ". Allowed values: " + allowedStatusValues(allowedStatuses) + "."
+            );
+        }
+    }
+
+    private String allowedStatusValues(List<TemplateStatusMetadata> allowedStatuses) {
+        return String.join(", ", allowedStatuses.stream().map(TemplateStatusMetadata::value).toList());
     }
 }

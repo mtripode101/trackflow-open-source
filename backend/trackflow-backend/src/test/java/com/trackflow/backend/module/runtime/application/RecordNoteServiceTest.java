@@ -83,7 +83,7 @@ class RecordNoteServiceTest {
         when(recordRepository.findByIdAndWorkspaceIdAndModuleInstanceIdAndDeletedFalse("app-001", "ws-001", "mod-001"))
                 .thenReturn(Optional.of(record));
         when(templateContextResolver.resolveRuntimeContext("ws-001", "mod-001", "application"))
-                .thenReturn(new TemplateRuntimeContext("tpl-job-search-v1", "application", "saved"));
+                .thenReturn(new TemplateRuntimeContext("job-search", 1, "application", "saved"));
 
         NoteResponse response = recordNoteService.addNote(
                 "app-001",
@@ -98,6 +98,7 @@ class RecordNoteServiceTest {
         assertThat(noteCaptor.getValue().getText()).isEqualTo("Follow up tomorrow.");
         assertThat(auditCaptor.getValue().getAction()).isEqualTo("note.created");
         assertThat(eventCaptor.getValue().eventType()).isEqualTo("note.created");
+        assertThat(eventCaptor.getValue().templateId()).isEqualTo("job-search");
         assertThat(response.recordId()).isEqualTo("app-001");
         assertThat(response.text()).isEqualTo("Follow up tomorrow.");
     }

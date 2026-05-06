@@ -8,6 +8,7 @@ import java.util.List;
  */
 public record TemplateMetadata(
         String templateId,
+        int templateVersion,
         String name,
         String description,
         List<TemplateFieldMetadata> fields,

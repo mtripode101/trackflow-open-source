@@ -16,6 +16,7 @@ class TemplateMetadataServiceTest {
         TemplateMetadata template = service.getTemplate("job-search");
 
         assertThat(template.templateId()).isEqualTo("job-search");
+        assertThat(template.templateVersion()).isEqualTo(1);
         assertThat(template.name()).isEqualTo("Job Search");
         assertThat(template.description()).contains("Track job applications");
     }

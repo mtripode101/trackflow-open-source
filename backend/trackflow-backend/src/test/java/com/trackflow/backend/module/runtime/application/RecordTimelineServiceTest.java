@@ -81,7 +81,7 @@ class RecordTimelineServiceTest {
                                 "application",
                                 "corr-002",
                                 "cmd-002",
-                                "tpl-job-search-v1",
+                                "job-search",
                                 "user-001",
                                 Map.of("previousStatus", "saved", "newStatus", "applied")
                         ),
@@ -97,7 +97,7 @@ class RecordTimelineServiceTest {
                                 "application",
                                 "corr-001",
                                 "cmd-001",
-                                "tpl-job-search-v1",
+                                "job-search",
                                 "user-001",
                                 Map.of("title", "Backend Engineer @ Acme")
                         ),
@@ -113,7 +113,7 @@ class RecordTimelineServiceTest {
                                 "application",
                                 "corr-003",
                                 "cmd-003",
-                                "tpl-job-search-v1",
+                                "job-search",
                                 "user-001",
                                 Map.of("notePreview", "Follow up tomorrow.")
                         )
