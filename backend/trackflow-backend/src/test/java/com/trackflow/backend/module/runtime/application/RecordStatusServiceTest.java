@@ -157,6 +157,39 @@ class RecordStatusServiceTest {
         verify(eventPublisher, never()).publish(any(DomainEventPayload.class));
     }
 
+    @Test
+    void changeStatusRejectsRecordTypeMismatchBeforePersistingChanges() {
+        RecordEntity record = new RecordEntity(
+                "app-001",
+                "ws-001",
+                "mod-001",
+                "application",
+                "APP-001",
+                "Backend Engineer @ Acme",
+                false,
+                OffsetDateTime.parse("2026-04-27T13:00:19Z"),
+                OffsetDateTime.parse("2026-04-27T13:00:19Z"),
+                null
+        );
+
+        when(recordRepository.findByIdAndWorkspaceIdAndModuleInstanceIdAndDeletedFalse("app-001", "ws-001", "mod-001"))
+                .thenReturn(Optional.of(record));
+        when(templateContextResolver.resolveRuntimeContext("ws-001", "mod-001", "application"))
+                .thenReturn(new TemplateRuntimeContext("job-search", 1, "task", "saved"));
+
+        assertThatThrownBy(() -> recordStatusService.changeStatus(
+                "app-001",
+                new ChangeRecordStatusRequest("ws-001", "mod-001", "applied", "user-001", "corr-001")
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Record type does not match resolved template context.");
+
+        verify(templateMetadataService, never()).getTemplate(any());
+        verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
+        verify(auditLogRepository, never()).save(any(AuditLogEntity.class));
+        verify(eventPublisher, never()).publish(any(DomainEventPayload.class));
+    }
+
     private TemplateMetadata jobSearchTemplate() {
         return new TemplateMetadata(
                 "job-search",
