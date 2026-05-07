@@ -1,34 +1,43 @@
+name: trackflow-dev
+
 services:
   postgres:
     image: postgres:16
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-trackflow}
-      POSTGRES_USER: ${POSTGRES_USER:-trackflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trackflow}
+      POSTGRES_DB: ${DEV_POSTGRES_DB:-trackflow}
+      POSTGRES_USER: ${DEV_POSTGRES_USER:-trackflow}
+      POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:-trackflow}
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "${DEV_POSTGRES_PORT:-5433}:5432"
 
   backend:
     build: ./backend/trackflow-backend
     environment:
       SPRING_PROFILES_ACTIVE: dev
+      BACKEND_PORT: 8096
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
-      POSTGRES_DB: ${POSTGRES_DB:-trackflow}
-      POSTGRES_USER: ${POSTGRES_USER:-trackflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trackflow}
+      POSTGRES_DB: ${DEV_POSTGRES_DB:-trackflow}
+      POSTGRES_USER: ${DEV_POSTGRES_USER:-trackflow}
+      POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:-trackflow}
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
     depends_on:
       - postgres
     ports:
-      - "${BACKEND_PORT:-8092}:8092"
+      - "${DEV_BACKEND_PORT:-8096}:8096"
 
   bff:
     build: ./backend/trackflow-bff
     environment:
       SPRING_PROFILES_ACTIVE: dev
-      BACKEND_BASE_URL: http://backend:8092
+      BFF_PORT: 8095
+      BACKEND_BASE_URL: http://backend:8096
+      FRONTEND_ALLOWED_ORIGIN: ${DEV_FRONTEND_ALLOWED_ORIGIN:-http://localhost:5173}
     depends_on:
       - backend
     ports:
-      - "${BFF_PORT:-8090}:8090"
+      - "${DEV_BFF_PORT:-8095}:8095"
 
+networks:
+  default:
+    name: trackflow_dev_network

@@ -69,6 +69,7 @@ public class RecordStatusServiceImpl implements RecordStatusService {
                 request.moduleInstanceId(),
                 record.getRecordType()
         );
+        validateRecordType(record, runtimeContext);
         validateTargetStatus(request.targetStatus(), runtimeContext);
 
         OffsetDateTime now = OffsetDateTime.now();
@@ -134,6 +135,14 @@ public class RecordStatusServiceImpl implements RecordStatusService {
                 request.targetStatus(),
                 now
         );
+    }
+
+    private void validateRecordType(RecordEntity record, TemplateRuntimeContext runtimeContext) {
+        if (!runtimeContext.recordType().equals(record.getRecordType())) {
+            throw new IllegalArgumentException(
+                    "Record type does not match resolved template context."
+            );
+        }
     }
 
     private void validateTargetStatus(String targetStatus, TemplateRuntimeContext runtimeContext) {

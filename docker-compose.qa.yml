@@ -1,8 +1,48 @@
+name: trackflow-qa
+
 services:
   postgres:
     image: postgres:16
+    environment:
+      POSTGRES_DB: ${QA_POSTGRES_DB:-trackflow_qa}
+      POSTGRES_USER: ${QA_POSTGRES_USER:-trackflow}
+      POSTGRES_PASSWORD: ${QA_POSTGRES_PASSWORD:-trackflow}
+    ports:
+      - "${QA_POSTGRES_PORT:-55433}:5432"
+    volumes:
+      - trackflow_qa_postgres_data:/var/lib/postgresql/data
+
   backend:
     build: ./backend/trackflow-backend
+    environment:
+      SPRING_PROFILES_ACTIVE: qa
+      BACKEND_PORT: 8096
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${QA_POSTGRES_DB:-trackflow_qa}
+      POSTGRES_USER: ${QA_POSTGRES_USER:-trackflow}
+      POSTGRES_PASSWORD: ${QA_POSTGRES_PASSWORD:-trackflow}
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
+    depends_on:
+      - postgres
+    ports:
+      - "${QA_BACKEND_PORT:-8196}:8096"
+
   bff:
     build: ./backend/trackflow-bff
+    environment:
+      SPRING_PROFILES_ACTIVE: qa
+      BFF_PORT: 8095
+      BACKEND_BASE_URL: http://backend:8096
+      FRONTEND_ALLOWED_ORIGIN: ${QA_FRONTEND_ALLOWED_ORIGIN:-http://localhost:5173}
+    depends_on:
+      - backend
+    ports:
+      - "${QA_BFF_PORT:-8195}:8095"
 
+volumes:
+  trackflow_qa_postgres_data:
+
+networks:
+  default:
+    name: trackflow_qa_network
