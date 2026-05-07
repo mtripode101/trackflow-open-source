@@ -1,8 +1,49 @@
+name: trackflow-prod
+
 services:
   postgres:
     image: postgres:16
+    environment:
+      POSTGRES_DB: ${PROD_POSTGRES_DB:-trackflow_prod}
+      POSTGRES_USER: ${PROD_POSTGRES_USER:-trackflow}
+      POSTGRES_PASSWORD: ${PROD_POSTGRES_PASSWORD:-change-me}
+    ports:
+      - "${PROD_POSTGRES_PORT:-65433}:5432"
+    volumes:
+      - trackflow_prod_postgres_data:/var/lib/postgresql/data
+
   backend:
     build: ./backend/trackflow-backend
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      BACKEND_PORT: 8096
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${PROD_POSTGRES_DB:-trackflow_prod}
+      POSTGRES_USER: ${PROD_POSTGRES_USER:-trackflow}
+      POSTGRES_PASSWORD: ${PROD_POSTGRES_PASSWORD:-change-me}
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
+    depends_on:
+      - postgres
+    ports:
+      - "${PROD_BACKEND_PORT:-8296}:8096"
+
   bff:
     build: ./backend/trackflow-bff
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      BFF_PORT: 8095
+      BACKEND_BASE_URL: http://backend:8096
+      FRONTEND_ALLOWED_ORIGIN: ${PROD_FRONTEND_ALLOWED_ORIGIN:-http://localhost:5173}
+    depends_on:
+      - backend
+    ports:
+      - "${PROD_BFF_PORT:-8295}:8095"
 
+volumes:
+  trackflow_prod_postgres_data:
+    name: trackflow_prod_postgres_data
+
+networks:
+  default:
+    name: trackflow_prod_network
