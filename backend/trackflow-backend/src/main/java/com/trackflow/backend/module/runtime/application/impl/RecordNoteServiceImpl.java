@@ -2,6 +2,7 @@ package com.trackflow.backend.module.runtime.application.impl;
 
 import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
+import com.trackflow.backend.module.runtime.application.RecordNotFoundException;
 import com.trackflow.backend.module.runtime.application.RecordNoteService;
 import com.trackflow.backend.module.runtime.application.TemplateContextResolver;
 import com.trackflow.backend.module.runtime.application.TemplateRuntimeContext;
@@ -56,7 +57,7 @@ public class RecordNoteServiceImpl implements RecordNoteService {
                         request.workspaceId(),
                         request.moduleInstanceId()
                 )
-                .orElseThrow(() -> new IllegalArgumentException("Record not found for the provided runtime context."));
+                .orElseThrow(() -> new RecordNotFoundException());
 
         OffsetDateTime now = OffsetDateTime.now();
         String noteId = UUID.randomUUID().toString();

@@ -2,6 +2,7 @@ package com.trackflow.backend.module.runtime.application.impl;
 
 import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
+import com.trackflow.backend.module.runtime.application.RecordNotFoundException;
 import com.trackflow.backend.module.runtime.application.RecordStatusService;
 import com.trackflow.backend.module.runtime.application.TemplateContextResolver;
 import com.trackflow.backend.module.runtime.application.TemplateMetadataService;
@@ -62,7 +63,7 @@ public class RecordStatusServiceImpl implements RecordStatusService {
                         request.workspaceId(),
                         request.moduleInstanceId()
                 )
-                .orElseThrow(() -> new IllegalArgumentException("Record not found for the provided runtime context."));
+                .orElseThrow(() -> new RecordNotFoundException());
 
         TemplateRuntimeContext runtimeContext = templateContextResolver.resolveRuntimeContext(
                 request.workspaceId(),

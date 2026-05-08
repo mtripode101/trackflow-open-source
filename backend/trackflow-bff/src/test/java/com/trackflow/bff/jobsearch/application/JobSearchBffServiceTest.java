@@ -2,6 +2,9 @@ package com.trackflow.bff.jobsearch.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -21,14 +24,21 @@ import com.trackflow.bff.jobsearch.api.JobSearchTemplateResponse;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+@ExtendWith(MockitoExtension.class)
 class JobSearchBffServiceTest {
 
     private MockRestServiceServer server;
+
+    @Mock
+    private AuthenticatedRuntimeContextResolver runtimeContextResolver;
 
     private JobSearchBffService jobSearchBffService;
 
@@ -36,9 +46,16 @@ class JobSearchBffServiceTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
+        lenient().when(runtimeContextResolver.resolve()).thenReturn(new AuthenticatedRuntimeContext(
+                "user-001",
+                "ws-001",
+                "mod-001",
+                "job-search"
+        ));
         jobSearchBffService = new JobSearchBffService(
                 builder,
-                new JobSearchMvpContext(),
+                new JobSearchTemplateContext(),
+                runtimeContextResolver,
                 "http://localhost:8096"
         );
     }
@@ -72,8 +89,8 @@ class JobSearchBffServiceTest {
     }
 
     @Test
-    void fixedMvpContextUsesNormalizedTemplateIdentityAndVersion() {
-        JobSearchMvpContext context = new JobSearchMvpContext();
+    void jobSearchTemplateContextUsesNormalizedTemplateIdentityAndVersion() {
+        JobSearchTemplateContext context = new JobSearchTemplateContext();
 
         assertThat(context.templateId()).isEqualTo("job-search");
         assertThat(context.templateVersion()).isEqualTo(1);
@@ -96,14 +113,14 @@ class JobSearchBffServiceTest {
     }
 
     @Test
-    void createApplicationForwardsRequestWithFixedMvpContext() {
+    void createApplicationForwardsRequestWithAuthenticatedRuntimeContext() {
         server.expect(requestTo("http://localhost:8096/api/v1/internal/job-search/applications"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(content().string(allOf(
-                        containsString("\"workspaceId\":\"00000000-0000-0000-0000-000000000001\""),
-                        containsString("\"moduleInstanceId\":\"00000000-0000-0000-0000-000000000101\""),
-                        containsString("\"actorId\":\"00000000-0000-0000-0000-000000000999\""),
+                        containsString("\"workspaceId\":\"ws-001\""),
+                        containsString("\"moduleInstanceId\":\"mod-001\""),
+                        containsString("\"actorId\":\"user-001\""),
                         containsString("\"company\":\"Acme\""),
                         containsString("\"role\":\"Backend Engineer\""),
                         containsString("\"jobLink\":\"https://example.com/job\""),
@@ -131,12 +148,13 @@ class JobSearchBffServiceTest {
 
         assertThat(response.applicationId()).isEqualTo("app-001");
         assertThat(response.status()).isEqualTo("saved");
+        verify(runtimeContextResolver).resolve();
         server.verify();
     }
 
     @Test
     void listApplicationsMapsGenericBackendRecordsToJobSearchItems() {
-        server.expect(requestTo("http://localhost:8096/api/v1/internal/job-search/applications?workspaceId=00000000-0000-0000-0000-000000000001&moduleInstanceId=00000000-0000-0000-0000-000000000101"))
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/job-search/applications?workspaceId=ws-001&moduleInstanceId=mod-001"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
                         [
@@ -161,6 +179,7 @@ class JobSearchBffServiceTest {
         assertThat(response).hasSize(1);
         assertThat(response.get(0).applicationId()).isEqualTo("app-001");
         assertThat(response.get(0).company()).isEqualTo("Acme");
+        verify(runtimeContextResolver).resolve();
         server.verify();
     }
 
@@ -171,10 +190,10 @@ class JobSearchBffServiceTest {
         server.expect(requestTo("http://localhost:8096/api/v1/internal/records/app-001/status-changes"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().string(allOf(
-                        containsString("\"workspaceId\":\"00000000-0000-0000-0000-000000000001\""),
-                        containsString("\"moduleInstanceId\":\"00000000-0000-0000-0000-000000000101\""),
+                        containsString("\"workspaceId\":\"ws-001\""),
+                        containsString("\"moduleInstanceId\":\"mod-001\""),
                         containsString("\"targetStatus\":\"applied\""),
-                        containsString("\"actorId\":\"00000000-0000-0000-0000-000000000999\"")
+                        containsString("\"actorId\":\"user-001\"")
                 )))
                 .andRespond(withSuccess("""
                         {
@@ -193,6 +212,7 @@ class JobSearchBffServiceTest {
 
         assertThat(response.applicationId()).isEqualTo("app-001");
         assertThat(response.currentStatus()).isEqualTo("applied");
+        verify(runtimeContextResolver).resolve();
         server.verify();
     }
 
@@ -214,10 +234,10 @@ class JobSearchBffServiceTest {
         server.expect(requestTo("http://localhost:8096/api/v1/internal/records/app-001/notes"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().string(allOf(
-                        containsString("\"workspaceId\":\"00000000-0000-0000-0000-000000000001\""),
-                        containsString("\"moduleInstanceId\":\"00000000-0000-0000-0000-000000000101\""),
+                        containsString("\"workspaceId\":\"ws-001\""),
+                        containsString("\"moduleInstanceId\":\"mod-001\""),
                         containsString("\"text\":\"Follow up tomorrow.\""),
-                        containsString("\"actorId\":\"00000000-0000-0000-0000-000000000999\"")
+                        containsString("\"actorId\":\"user-001\"")
                 )))
                 .andRespond(withSuccess("""
                         {
@@ -236,12 +256,13 @@ class JobSearchBffServiceTest {
 
         assertThat(response.noteId()).isEqualTo("note-001");
         assertThat(response.applicationId()).isEqualTo("app-001");
+        verify(runtimeContextResolver).resolve();
         server.verify();
     }
 
     @Test
     void getApplicationTimelineMapsGenericRuntimeEntries() {
-        server.expect(requestTo("http://localhost:8096/api/v1/internal/records/app-001/timeline?workspaceId=00000000-0000-0000-0000-000000000001&moduleInstanceId=00000000-0000-0000-0000-000000000101"))
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/records/app-001/timeline?workspaceId=ws-001&moduleInstanceId=mod-001"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
                         [
@@ -260,6 +281,7 @@ class JobSearchBffServiceTest {
 
         assertThat(response).hasSize(1);
         assertThat(response.get(0).entryType()).isEqualTo("application.created");
+        verify(runtimeContextResolver).resolve();
         server.verify();
     }
 
