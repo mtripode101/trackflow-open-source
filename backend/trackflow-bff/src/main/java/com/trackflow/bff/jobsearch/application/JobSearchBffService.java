@@ -26,14 +26,17 @@ import org.springframework.web.client.RestClient;
 public class JobSearchBffService {
 
     private final RestClient restClient;
-    private final JobSearchMvpContext mvpContext;
+    private final JobSearchTemplateContext jobSearchTemplateContext;
+    private final AuthenticatedRuntimeContextResolver runtimeContextResolver;
 
     public JobSearchBffService(
             RestClient.Builder restClientBuilder,
-            JobSearchMvpContext mvpContext,
+            JobSearchTemplateContext jobSearchTemplateContext,
+            AuthenticatedRuntimeContextResolver runtimeContextResolver,
             @Value("${trackflow.backend.base-url}") String backendBaseUrl
     ) {
-        this.mvpContext = mvpContext;
+        this.jobSearchTemplateContext = jobSearchTemplateContext;
+        this.runtimeContextResolver = runtimeContextResolver;
         this.restClient = restClientBuilder
                 .baseUrl(backendBaseUrl)
                 .build();
@@ -47,15 +50,16 @@ public class JobSearchBffService {
      */
     public ApplicationResponse createApplication(CreateApplicationRequest request) {
         String correlationId = UUID.randomUUID().toString();
+        AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve();
 
         BackendCreateApplicationRequest backendRequest = new BackendCreateApplicationRequest(
-                mvpContext.workspaceId(),
-                mvpContext.moduleInstanceId(),
+                runtimeContext.workspaceId(),
+                runtimeContext.moduleInstanceId(),
                 request.company(),
                 request.role(),
                 request.jobLink(),
                 request.notes(),
-                mvpContext.actorId(),
+                runtimeContext.actorId(),
                 correlationId
         );
 
@@ -74,11 +78,12 @@ public class JobSearchBffService {
      * @return the application list
      */
     public List<ApplicationSummaryResponse> listApplications() {
+        AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve();
         List<BackendRecordListItemResponse> backendItems = restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v1/internal/job-search/applications")
-                        .queryParam("workspaceId", mvpContext.workspaceId())
-                        .queryParam("moduleInstanceId", mvpContext.moduleInstanceId())
+                        .queryParam("workspaceId", runtimeContext.workspaceId())
+                        .queryParam("moduleInstanceId", runtimeContext.moduleInstanceId())
                         .build())
                 .retrieve()
                 .body(new ParameterizedTypeReference<List<BackendRecordListItemResponse>>() {
@@ -108,7 +113,7 @@ public class JobSearchBffService {
      */
     public JobSearchTemplateResponse getTemplate() {
         BackendTemplateResponse backendTemplate = restClient.get()
-                .uri("/api/v1/internal/templates/{templateId}", mvpContext.templateId())
+                .uri("/api/v1/internal/templates/{templateId}", jobSearchTemplateContext.templateId())
                 .retrieve()
                 .body(BackendTemplateResponse.class);
 
@@ -161,12 +166,13 @@ public class JobSearchBffService {
         }
 
         String correlationId = UUID.randomUUID().toString();
+        AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve();
 
         BackendChangeRecordStatusRequest backendRequest = new BackendChangeRecordStatusRequest(
-                mvpContext.workspaceId(),
-                mvpContext.moduleInstanceId(),
+                runtimeContext.workspaceId(),
+                runtimeContext.moduleInstanceId(),
                 request.targetStatus(),
-                mvpContext.actorId(),
+                runtimeContext.actorId(),
                 correlationId
         );
 
@@ -201,12 +207,13 @@ public class JobSearchBffService {
             CreateApplicationNoteRequest request
     ) {
         String correlationId = UUID.randomUUID().toString();
+        AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve();
 
         BackendCreateNoteRequest backendRequest = new BackendCreateNoteRequest(
-                mvpContext.workspaceId(),
-                mvpContext.moduleInstanceId(),
+                runtimeContext.workspaceId(),
+                runtimeContext.moduleInstanceId(),
                 request.text(),
-                mvpContext.actorId(),
+                runtimeContext.actorId(),
                 correlationId
         );
 
@@ -236,11 +243,12 @@ public class JobSearchBffService {
      * @return the timeline entries
      */
     public List<ApplicationTimelineEntryResponse> getApplicationTimeline(String applicationId) {
+        AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve();
         List<BackendTimelineEntryResponse> backendEntries = restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v1/internal/records/{recordId}/timeline")
-                        .queryParam("workspaceId", mvpContext.workspaceId())
-                        .queryParam("moduleInstanceId", mvpContext.moduleInstanceId())
+                        .queryParam("workspaceId", runtimeContext.workspaceId())
+                        .queryParam("moduleInstanceId", runtimeContext.moduleInstanceId())
                         .build(applicationId))
                 .retrieve()
                 .body(new ParameterizedTypeReference<List<BackendTimelineEntryResponse>>() {

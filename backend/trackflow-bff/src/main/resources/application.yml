@@ -8,6 +8,9 @@ spring:
 trackflow:
   backend:
     base-url: ${BACKEND_BASE_URL:http://localhost:8096}
+  auth:
+    jwt-secret: ${TRACKFLOW_JWT_SECRET:trackflow-wave-a-local-jwt-secret-1234567890}
+    token-ttl: ${TRACKFLOW_JWT_TOKEN_TTL:PT12H}
   frontend:
     allowed-origin: ${FRONTEND_ALLOWED_ORIGIN:http://localhost:5173}
 

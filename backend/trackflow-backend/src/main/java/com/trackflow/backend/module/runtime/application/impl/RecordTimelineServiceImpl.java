@@ -2,6 +2,7 @@ package com.trackflow.backend.module.runtime.application.impl;
 
 import com.trackflow.backend.event.log.infrastructure.persistence.DomainEventEntity;
 import com.trackflow.backend.event.log.infrastructure.persistence.DomainEventRepository;
+import com.trackflow.backend.module.runtime.application.RecordNotFoundException;
 import com.trackflow.backend.module.runtime.application.RecordTimelineService;
 import com.trackflow.backend.module.runtime.api.TimelineEntryResponse;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;
@@ -41,7 +42,7 @@ public class RecordTimelineServiceImpl implements RecordTimelineService {
     @Override
     public List<TimelineEntryResponse> getTimeline(String recordId, String workspaceId, String moduleInstanceId) {
         recordRepository.findByIdAndWorkspaceIdAndModuleInstanceIdAndDeletedFalse(recordId, workspaceId, moduleInstanceId)
-                .orElseThrow(() -> new IllegalArgumentException("Record not found for the provided runtime context."));
+                .orElseThrow(() -> new RecordNotFoundException());
 
         List<TimelineEntryResponse> entries = new ArrayList<>();
 

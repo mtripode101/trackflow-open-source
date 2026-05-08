@@ -2,10 +2,13 @@ package com.trackflow.bff.config;
 
 import com.trackflow.bff.api.ApiErrorResponse;
 import com.trackflow.bff.api.ApiFieldErrorResponse;
+import com.trackflow.bff.auth.application.AuthConflictException;
+import com.trackflow.bff.auth.application.AuthenticationFailedException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -18,6 +21,33 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    @ExceptionHandler(AuthenticationFailedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthenticationFailed(AuthenticationFailedException exception) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiErrorResponse(
+                "unauthorized",
+                exception.getMessage(),
+                List.of()
+        ));
+    }
+
+    @ExceptionHandler(AuthConflictException.class)
+    public ResponseEntity<ApiErrorResponse> handleConflict(AuthConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiErrorResponse(
+                "conflict",
+                exception.getMessage(),
+                List.of()
+        ));
+    }
+
+
+    @ExceptionHandler(HttpClientErrorException.NotFound.class)
+    public ResponseEntity<ApiErrorResponse> handleBackendNotFound(HttpClientErrorException.NotFound exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiErrorResponse(
+                "not_found",
+                "Resource not found.",
+                List.of()
+        ));
+    }
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalArgument(IllegalArgumentException exception) {
         return ResponseEntity.badRequest().body(new ApiErrorResponse(
@@ -46,3 +76,4 @@ public class ApiExceptionHandler {
         return new ApiFieldErrorResponse(fieldError.getField(), fieldError.getDefaultMessage());
     }
 }
+
