@@ -1,30 +1,39 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchJobSearchTemplate } from "./job-search-api";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { fetchApplications } from "./job-search-api";
+import { setAccessToken, setUnauthorizedHandler } from "../../../shared/api/http-client";
 
 describe("job-search-api", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    setAccessToken(null);
+    setUnauthorizedHandler(null);
   });
 
-  it("fetches the seeded Job Search template metadata from the BFF", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          templateId: "job-search",
-          name: "Job Search",
-          description: "Track job applications through statuses, notes, and timeline events.",
-          fields: [{ key: "company", label: "Company", type: "text", required: true }],
-          statuses: [{ value: "saved", label: "Saved" }],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+    setAccessToken(null);
+    setUnauthorizedHandler(null);
+  });
+
+  test("sends authorization header when token exists", async () => {
+    fetchMock.mockResolvedValue(
+      new Response("[]", {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+        },
+      }),
     );
-    vi.stubGlobal("fetch", fetchMock);
+    setAccessToken("token-123");
 
-    const template = await fetchJobSearchTemplate();
+    await fetchApplications();
 
-    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8095/api/v1/job-search/template");
-    expect(template.templateId).toBe("job-search");
-    expect(template.statuses[0].value).toBe("saved");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://localhost:8095/api/v1/job-search/applications");
+    const headers = init.headers as Headers;
+    expect(headers.get("Authorization")).toBe("Bearer token-123");
   });
 });
