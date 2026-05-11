@@ -3,6 +3,8 @@ package com.trackflow.backend.module.runtime.application.impl;
 import com.trackflow.backend.module.runtime.application.TemplateFieldMetadata;
 import com.trackflow.backend.module.runtime.application.TemplateMetadata;
 import com.trackflow.backend.module.runtime.application.TemplateMetadataService;
+import com.trackflow.backend.module.runtime.application.TemplateRuntimeContext;
+import com.trackflow.backend.module.runtime.application.TemplateSummary;
 import com.trackflow.backend.module.runtime.application.TemplateStatusMetadata;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionRepository;
@@ -36,9 +38,7 @@ public class TemplateMetadataServiceImpl implements TemplateMetadataService {
 
     @Override
     public TemplateMetadata getTemplate(String templateId) {
-        TemplateDefinitionEntity templateDefinition = templateDefinitionRepository
-                .findFirstByTemplateIdAndActiveTrueOrderByTemplateVersionDesc(templateId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Template not found: " + templateId));
+        TemplateDefinitionEntity templateDefinition = loadActiveTemplateDefinition(templateId);
 
         List<TemplateFieldMetadata> fields = templateFieldRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId())
@@ -65,5 +65,36 @@ public class TemplateMetadataServiceImpl implements TemplateMetadataService {
                 fields,
                 statuses
         );
+    }
+
+    @Override
+    public List<TemplateSummary> listActiveTemplates() {
+        return templateDefinitionRepository.findByActiveTrueOrderByNameAscTemplateVersionAsc()
+                .stream()
+                .map(templateDefinition -> new TemplateSummary(
+                        templateDefinition.getTemplateId(),
+                        templateDefinition.getTemplateVersion(),
+                        templateDefinition.getName(),
+                        templateDefinition.getDescription()
+                ))
+                .toList();
+    }
+
+    @Override
+    public TemplateRuntimeContext getRuntimeContext(String templateId) {
+        TemplateDefinitionEntity templateDefinition = loadActiveTemplateDefinition(templateId);
+
+        return new TemplateRuntimeContext(
+                templateDefinition.getTemplateId(),
+                templateDefinition.getTemplateVersion(),
+                templateDefinition.getRecordType(),
+                templateDefinition.getInitialStatus()
+        );
+    }
+
+    private TemplateDefinitionEntity loadActiveTemplateDefinition(String templateId) {
+        return templateDefinitionRepository
+                .findFirstByTemplateIdAndActiveTrueOrderByTemplateVersionDesc(templateId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Template not found: " + templateId));
     }
 }
