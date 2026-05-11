@@ -4,53 +4,66 @@ import com.trackflow.backend.module.runtime.application.TemplateFieldMetadata;
 import com.trackflow.backend.module.runtime.application.TemplateMetadata;
 import com.trackflow.backend.module.runtime.application.TemplateMetadataService;
 import com.trackflow.backend.module.runtime.application.TemplateStatusMetadata;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionRepository;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldRepository;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusRepository;
 import java.util.List;
-import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Keeps the Job Search template definition in one place for the MVP.
- * Later this can be replaced by Flyway-seeded or user-defined templates.
+ * Loads seeded template metadata from persistence so runtime services can stay
+ * contract-stable while the storage moves out of hardcoded in-memory state.
  */
 @Service
 public class TemplateMetadataServiceImpl implements TemplateMetadataService {
 
-    private static final String JOB_SEARCH_TEMPLATE_ID = "job-search";
-    private static final int JOB_SEARCH_TEMPLATE_VERSION = 1;
+    private final TemplateDefinitionRepository templateDefinitionRepository;
+    private final TemplateFieldRepository templateFieldRepository;
+    private final TemplateStatusRepository templateStatusRepository;
 
-    private final Map<String, TemplateMetadata> templates = Map.of(
-            JOB_SEARCH_TEMPLATE_ID,
-            new TemplateMetadata(
-                    JOB_SEARCH_TEMPLATE_ID,
-                    JOB_SEARCH_TEMPLATE_VERSION,
-                    "Job Search",
-                    "Track job applications through statuses, notes, and timeline events.",
-                    List.of(
-                            new TemplateFieldMetadata("company", "Company", "text", true),
-                            new TemplateFieldMetadata("role", "Role", "text", true),
-                            new TemplateFieldMetadata("jobLink", "Job Link", "url", false),
-                            new TemplateFieldMetadata("notes", "Initial Notes", "textarea", false)
-                    ),
-                    List.of(
-                            new TemplateStatusMetadata("saved", "Saved"),
-                            new TemplateStatusMetadata("applied", "Applied"),
-                            new TemplateStatusMetadata("interview", "Interview"),
-                            new TemplateStatusMetadata("offer", "Offer"),
-                            new TemplateStatusMetadata("rejected", "Rejected")
-                    )
-            )
-    );
+    public TemplateMetadataServiceImpl(
+            TemplateDefinitionRepository templateDefinitionRepository,
+            TemplateFieldRepository templateFieldRepository,
+            TemplateStatusRepository templateStatusRepository
+    ) {
+        this.templateDefinitionRepository = templateDefinitionRepository;
+        this.templateFieldRepository = templateFieldRepository;
+        this.templateStatusRepository = templateStatusRepository;
+    }
 
     @Override
     public TemplateMetadata getTemplate(String templateId) {
-        TemplateMetadata template = templates.get(templateId);
+        TemplateDefinitionEntity templateDefinition = templateDefinitionRepository
+                .findFirstByTemplateIdAndActiveTrueOrderByTemplateVersionDesc(templateId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Template not found: " + templateId));
 
-        if (template == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Template not found: " + templateId);
-        }
+        List<TemplateFieldMetadata> fields = templateFieldRepository
+                .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId())
+                .stream()
+                .map(field -> new TemplateFieldMetadata(
+                        field.getFieldKey(),
+                        field.getLabel(),
+                        field.getFieldType(),
+                        field.isRequired()
+                ))
+                .toList();
 
-        return template;
+        List<TemplateStatusMetadata> statuses = templateStatusRepository
+                .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId())
+                .stream()
+                .map(status -> new TemplateStatusMetadata(status.getStatusValue(), status.getLabel()))
+                .toList();
+
+        return new TemplateMetadata(
+                templateDefinition.getTemplateId(),
+                templateDefinition.getTemplateVersion(),
+                templateDefinition.getName(),
+                templateDefinition.getDescription(),
+                fields,
+                statuses
+        );
     }
 }
