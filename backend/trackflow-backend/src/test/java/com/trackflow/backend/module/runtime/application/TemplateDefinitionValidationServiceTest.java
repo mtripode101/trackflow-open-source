@@ -54,6 +54,37 @@ class TemplateDefinitionValidationServiceTest {
     }
 
     @Test
+    void draftValidationAllowsIncompleteMetadata() {
+        assertThatCode(() -> validationService.validateDraft(
+                lifecycleDefinition("tpl-draft-v1", "reading-list", "Reading List", "reading", "", "draft", false),
+                List.of(),
+                List.of()
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void draftValidationRejectsNonSlugSafeTemplateId() {
+        assertThatThrownBy(() -> validationService.validateDraft(
+                lifecycleDefinition("tpl-draft-v1", "Reading List", "Reading List", "reading", "", "draft", false),
+                List.of(),
+                List.of()
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("template_id must be slug-safe: lowercase letters, numbers, and hyphens only.");
+    }
+
+    @Test
+    void draftValidationRejectsInvalidFieldKeyFormat() {
+        assertThatThrownBy(() -> validationService.validateDraft(
+                lifecycleDefinition("tpl-draft-v1", "reading-list", "Reading List", "reading", "", "draft", false),
+                List.of(field("field-1", "tpl-draft-v1", "1name", "Name", "text", true, 1)),
+                List.of()
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("field key format is invalid.");
+    }
+
+    @Test
     void rejectsInvalidInitialStatus() {
         assertThatThrownBy(() -> validationService.validate(
                 activeDefinition("tpl-001", "project-tracker", "Project Tracker", "project", "missing"),

@@ -9,7 +9,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
  */
 public interface TemplateDefinitionRepository extends JpaRepository<TemplateDefinitionEntity, String> {
 
+    boolean existsByTemplateId(String templateId);
+
     Optional<TemplateDefinitionEntity> findFirstByTemplateIdAndLifecycleStatusAndActiveTrueOrderByTemplateVersionDesc(
+            String templateId,
+            String lifecycleStatus
+    );
+
+    Optional<TemplateDefinitionEntity> findFirstByTemplateIdAndLifecycleStatusOrderByTemplateVersionDesc(
             String templateId,
             String lifecycleStatus
     );

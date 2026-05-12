@@ -192,6 +192,19 @@ class TemplateMetadataServiceTest {
                 .hasMessageContaining("Persisted template metadata is invalid for template: job-search");
     }
 
+    @Test
+    void draftTemplateCannotBeResolvedAsRuntimeTemplate() {
+        service = createService();
+        when(templateDefinitionRepository.findFirstByTemplateIdAndLifecycleStatusAndActiveTrueOrderByTemplateVersionDesc(
+                "reading-list",
+                "active"
+        )).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getRuntimeContext("reading-list"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Template not found: reading-list");
+    }
+
     private TemplateMetadataService createService() {
         return new TemplateMetadataServiceImpl(
                 templateDefinitionRepository,
