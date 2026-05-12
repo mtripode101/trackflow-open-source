@@ -1,6 +1,9 @@
 package com.trackflow.bff.template.application;
 
 import com.trackflow.bff.template.api.TemplateSummaryResponse;
+import com.trackflow.bff.template.api.TemplateDetailResponse;
+import com.trackflow.bff.template.api.TemplateFieldResponse;
+import com.trackflow.bff.template.api.TemplateStatusResponse;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -40,8 +43,38 @@ public class TemplateCatalogBffService {
                         template.templateId(),
                         template.templateVersion(),
                         template.name(),
-                        template.description()
+                        template.description(),
+                        "active"
                 ))
                 .toList();
+    }
+
+    public TemplateDetailResponse getTemplate(String templateId) {
+        BackendTemplateDetailResponse backendTemplate = restClient.get()
+                .uri("/api/v1/internal/templates/{templateId}", templateId)
+                .retrieve()
+                .body(BackendTemplateDetailResponse.class);
+
+        if (backendTemplate == null) {
+            throw new IllegalStateException("Backend returned no template detail for: " + templateId);
+        }
+
+        return new TemplateDetailResponse(
+                backendTemplate.templateId(),
+                backendTemplate.name(),
+                backendTemplate.description(),
+                "active",
+                backendTemplate.fields().stream()
+                        .map(field -> new TemplateFieldResponse(
+                                field.key(),
+                                field.label(),
+                                field.type(),
+                                field.required()
+                        ))
+                        .toList(),
+                backendTemplate.statuses().stream()
+                        .map(status -> new TemplateStatusResponse(status.value(), status.label()))
+                        .toList()
+        );
     }
 }

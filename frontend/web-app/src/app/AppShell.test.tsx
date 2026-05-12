@@ -65,12 +65,14 @@ describe("AppShell", () => {
         templateVersion: 1,
         name: "Job Search",
         description: "Track job applications through statuses, notes, and timeline events.",
+        lifecycleStatus: "active",
       },
       {
         templateId: "project-tracker",
         templateVersion: 1,
         name: "Project Tracker",
         description: "Track projects and milestones.",
+        lifecycleStatus: "active",
       },
     ]);
 
@@ -82,6 +84,7 @@ describe("AppShell", () => {
     expect(screen.getByText("Current")).toBeInTheDocument();
     expect(screen.getByText("Project Tracker")).toBeInTheDocument();
     expect(screen.getByText("Available soon")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Templates" })).toBeInTheDocument();
     expect(screen.getByText("Job Search content")).toBeInTheDocument();
   });
 

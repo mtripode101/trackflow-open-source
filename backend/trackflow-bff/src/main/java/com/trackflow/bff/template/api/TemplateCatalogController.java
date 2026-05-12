@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -26,5 +27,11 @@ public class TemplateCatalogController {
     @Operation(summary = "List active templates")
     public List<TemplateSummaryResponse> listTemplates() {
         return templateCatalogBffService.listTemplates();
+    }
+
+    @GetMapping("/{templateId}")
+    @Operation(summary = "Get one active template detail")
+    public TemplateDetailResponse getTemplate(@PathVariable String templateId) {
+        return templateCatalogBffService.getTemplate(templateId);
     }
 }

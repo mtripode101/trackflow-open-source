@@ -75,6 +75,14 @@ class AuthControllerSecurityTest {
     }
 
     @Test
+    void protectedTemplateDetailEndpointRejectsUnauthenticatedRequest() throws Exception {
+        mockMvc.perform(get("/api/v1/templates/job-search"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(templateCatalogBffService);
+    }
+
+    @Test
     void registerEndpointRemainsPublic() throws Exception {
         given(authBffService.register(org.mockito.ArgumentMatchers.any()))
                 .willReturn(new AuthTokenResponse(

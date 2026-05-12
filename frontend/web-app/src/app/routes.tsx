@@ -4,6 +4,8 @@ import { AppShell } from "./AppShell";
 import { LoginPage } from "../features/auth/pages/LoginPage";
 import { RegisterPage } from "../features/auth/pages/RegisterPage";
 import { JobSearchPage } from "../features/job-search/pages/JobSearchPage";
+import { TemplateDetailPage } from "../features/templates/pages/TemplateDetailPage";
+import { TemplateListPage } from "../features/templates/pages/TemplateListPage";
 import { useAuth } from "../shared/auth/useAuth";
 
 function RootRedirect() {
@@ -92,6 +94,14 @@ export function AppRoutes() {
             {
               path: "job-search",
               element: <JobSearchPage />,
+            },
+            {
+              path: "templates",
+              element: <TemplateListPage />,
+            },
+            {
+              path: "templates/:templateId",
+              element: <TemplateDetailPage />,
             },
           ],
         },

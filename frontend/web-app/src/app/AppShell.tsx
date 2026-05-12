@@ -72,6 +72,16 @@ export function AppShell() {
               >
                 Job Search
               </NavLink>
+              <NavLink
+                to="/app/templates"
+                style={({ isActive }) => ({
+                  color: isActive ? "#0f172a" : "#475569",
+                  fontWeight: isActive ? 700 : 500,
+                  textDecoration: "none",
+                })}
+              >
+                Templates
+              </NavLink>
               <span style={{ color: "#64748b", fontSize: "0.95rem" }}>
                 {user?.displayName ?? user?.email}
               </span>
