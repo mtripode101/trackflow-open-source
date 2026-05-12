@@ -1,5 +1,6 @@
 package com.trackflow.backend.module.runtime.infrastructure.persistence;
 
+import com.trackflow.backend.module.runtime.application.TemplateLifecycleStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -41,6 +42,9 @@ public class TemplateDefinitionEntity {
     @Column(name = "active", nullable = false)
     private boolean active;
 
+    @Column(name = "lifecycle_status", nullable = false, length = 32)
+    private String lifecycleStatus;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -63,6 +67,36 @@ public class TemplateDefinitionEntity {
             LocalDateTime createdAt,
             LocalDateTime updatedAt
     ) {
+        this(
+                id,
+                templateId,
+                templateVersion,
+                name,
+                description,
+                recordType,
+                initialStatus,
+                systemDefined,
+                active,
+                active ? TemplateLifecycleStatus.ACTIVE.value() : TemplateLifecycleStatus.ARCHIVED.value(),
+                createdAt,
+                updatedAt
+        );
+    }
+
+    public TemplateDefinitionEntity(
+            String id,
+            String templateId,
+            int templateVersion,
+            String name,
+            String description,
+            String recordType,
+            String initialStatus,
+            boolean systemDefined,
+            boolean active,
+            String lifecycleStatus,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt
+    ) {
         this.id = id;
         this.templateId = templateId;
         this.templateVersion = templateVersion;
@@ -72,6 +106,7 @@ public class TemplateDefinitionEntity {
         this.initialStatus = initialStatus;
         this.systemDefined = systemDefined;
         this.active = active;
+        this.lifecycleStatus = lifecycleStatus;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -110,6 +145,10 @@ public class TemplateDefinitionEntity {
 
     public boolean isActive() {
         return active;
+    }
+
+    public String getLifecycleStatus() {
+        return lifecycleStatus;
     }
 
     public LocalDateTime getCreatedAt() {

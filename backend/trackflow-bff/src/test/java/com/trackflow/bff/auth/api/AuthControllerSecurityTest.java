@@ -13,6 +13,8 @@ import com.trackflow.bff.config.ApiExceptionHandler;
 import com.trackflow.bff.config.SecurityConfig;
 import com.trackflow.bff.jobsearch.api.JobSearchController;
 import com.trackflow.bff.jobsearch.application.JobSearchBffService;
+import com.trackflow.bff.template.api.TemplateCatalogController;
+import com.trackflow.bff.template.application.TemplateCatalogBffService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -22,7 +24,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest({AuthController.class, JobSearchController.class, ApiExceptionHandler.class})
+@WebMvcTest({AuthController.class, JobSearchController.class, TemplateCatalogController.class, ApiExceptionHandler.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "trackflow.auth.jwt-secret=trackflow-wave-a-local-jwt-secret-1234567890"
@@ -37,6 +39,9 @@ class AuthControllerSecurityTest {
 
     @MockBean
     private JobSearchBffService jobSearchBffService;
+
+    @MockBean
+    private TemplateCatalogBffService templateCatalogBffService;
 
     @Test
     void meWithValidTokenReturnsAuthenticatedIdentity() throws Exception {
@@ -59,6 +64,14 @@ class AuthControllerSecurityTest {
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(jobSearchBffService);
+    }
+
+    @Test
+    void protectedTemplatesEndpointRejectsUnauthenticatedRequest() throws Exception {
+        mockMvc.perform(get("/api/v1/templates"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(templateCatalogBffService);
     }
 
     @Test

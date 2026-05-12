@@ -33,7 +33,7 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login")
                         .permitAll()
-                        .requestMatchers("/api/v1/auth/me", "/api/v1/job-search/**")
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/job-search/**", "/api/v1/templates")
                         .authenticated()
                         .anyRequest()
                         .permitAll())
