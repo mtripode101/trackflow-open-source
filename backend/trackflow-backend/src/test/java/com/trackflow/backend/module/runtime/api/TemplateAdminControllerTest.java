@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.trackflow.backend.module.runtime.application.TemplateDraftService;
+import com.trackflow.backend.module.runtime.application.TemplatePublicationService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,9 @@ class TemplateAdminControllerTest {
 
     @MockBean
     private TemplateDraftService templateDraftService;
+
+    @MockBean
+    private TemplatePublicationService templatePublicationService;
 
     @Test
     void createDraftReturnsDraftTemplateDetail() throws Exception {
@@ -94,5 +98,74 @@ class TemplateAdminControllerTest {
                 .andExpect(jsonPath("$.lifecycleStatus").value("draft"))
                 .andExpect(jsonPath("$.templateVersion").value(1))
                 .andExpect(jsonPath("$.id").doesNotExist());
+    }
+
+    @Test
+    void validateDraftReturnsStructuredValidationResult() throws Exception {
+        given(templatePublicationService.validateDraftForPublication("reading-list"))
+                .willReturn(new TemplateValidationResultResponse(
+                        false,
+                        List.of(new TemplateValidationErrorResponse(
+                                "missing_statuses",
+                                "statuses",
+                                "At least one status is required."
+                        ))
+                ));
+
+        mockMvc.perform(post("/api/v1/internal/template-admin/templates/reading-list/validate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(false))
+                .andExpect(jsonPath("$.errors[0].code").value("missing_statuses"))
+                .andExpect(jsonPath("$.errors[0].field").value("statuses"));
+    }
+
+    @Test
+    void publishDraftReturnsBadRequestWhenValidationFails() throws Exception {
+        given(templatePublicationService.publishDraft("reading-list"))
+                .willReturn(new TemplatePublicationResponse(
+                        false,
+                        new TemplateValidationResultResponse(
+                                false,
+                                List.of(new TemplateValidationErrorResponse(
+                                        "missing_fields",
+                                        "fields",
+                                        "At least one field is required."
+                                ))
+                        ),
+                        null
+                ));
+
+        mockMvc.perform(post("/api/v1/internal/template-admin/templates/reading-list/publish"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.published").value(false))
+                .andExpect(jsonPath("$.validation.valid").value(false))
+                .andExpect(jsonPath("$.validation.errors[0].code").value("missing_fields"));
+    }
+
+    @Test
+    void publishDraftReturnsPublishedTemplateOnSuccess() throws Exception {
+        given(templatePublicationService.publishDraft("reading-list"))
+                .willReturn(new TemplatePublicationResponse(
+                        true,
+                        new TemplateValidationResultResponse(true, List.of()),
+                        new TemplateDraftResponse(
+                                "reading-list",
+                                1,
+                                "active",
+                                "Reading List",
+                                "Keep track of books to read.",
+                                "reading",
+                                "planned",
+                                List.of(new TemplateDraftFieldResponse("title", "Title", "text", true, 1)),
+                                List.of(new TemplateDraftStatusResponse("planned", "Planned", 1))
+                        )
+                ));
+
+        mockMvc.perform(post("/api/v1/internal/template-admin/templates/reading-list/publish"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.published").value(true))
+                .andExpect(jsonPath("$.validation.valid").value(true))
+                .andExpect(jsonPath("$.template.lifecycleStatus").value("active"))
+                .andExpect(jsonPath("$.template.templateId").value("reading-list"));
     }
 }

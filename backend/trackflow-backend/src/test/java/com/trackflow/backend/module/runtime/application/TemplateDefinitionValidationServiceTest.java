@@ -70,7 +70,7 @@ class TemplateDefinitionValidationServiceTest {
                 List.of()
         ))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("template_id must be slug-safe: lowercase letters, numbers, and hyphens only.");
+                .hasMessage("Template ID must be slug-safe: lowercase letters, numbers, and hyphens only.");
     }
 
     @Test
@@ -81,7 +81,49 @@ class TemplateDefinitionValidationServiceTest {
                 List.of()
         ))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("field key format is invalid.");
+                .hasMessage("Field key format is invalid.");
+    }
+
+    @Test
+    void activationValidationReturnsStructuredErrors() {
+        TemplateValidationResult result = validationService.validateActivationResult(
+                lifecycleDefinition("tpl-draft-v1", "reading-list", "Reading List", "reading", "", "draft", false),
+                List.of(),
+                List.of()
+        );
+
+        org.assertj.core.api.Assertions.assertThat(result.valid()).isFalse();
+        org.assertj.core.api.Assertions.assertThat(result.errors())
+                .extracting(TemplateValidationError::code)
+                .contains("initial_status_missing", "missing_fields", "missing_statuses");
+    }
+
+    @Test
+    void activationValidationRejectsInitialStatusNotFound() {
+        TemplateValidationResult result = validationService.validateActivationResult(
+                lifecycleDefinition("tpl-draft-v1", "reading-list", "Reading List", "reading", "missing", "draft", false),
+                List.of(field("field-title", "tpl-draft-v1", "title", "Title", "text", true, 1)),
+                List.of(status("status-planned", "tpl-draft-v1", "planned", "Planned", 1))
+        );
+
+        org.assertj.core.api.Assertions.assertThat(result.valid()).isFalse();
+        org.assertj.core.api.Assertions.assertThat(result.errors())
+                .extracting(TemplateValidationError::code)
+                .contains("initial_status_not_found");
+    }
+
+    @Test
+    void activationValidationRejectsInvalidLifecycleTransition() {
+        TemplateValidationResult result = validationService.validateActivationResult(
+                activeDefinition("tpl-job-search-v1", "job-search", "Job Search", "application", "saved"),
+                List.of(field("field-company", "tpl-job-search-v1", "company", "Company", "text", true, 1)),
+                List.of(status("status-saved", "tpl-job-search-v1", "saved", "Saved", 1))
+        );
+
+        org.assertj.core.api.Assertions.assertThat(result.valid()).isFalse();
+        org.assertj.core.api.Assertions.assertThat(result.errors())
+                .extracting(TemplateValidationError::code)
+                .contains("lifecycle_transition_invalid");
     }
 
     @Test
@@ -92,7 +134,7 @@ class TemplateDefinitionValidationServiceTest {
                 List.of(status("status-planned", "tpl-001", "planned", "Planned", 1))
         ))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("initial_status must match one of the template statuses.");
+                .hasMessage("Initial status must exist in template statuses.");
     }
 
     @Test
@@ -156,7 +198,7 @@ class TemplateDefinitionValidationServiceTest {
                 List.of(status("status-planned", "tpl-001", "planned", "Planned", 1))
         ))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Duplicate field display_order values are not allowed.");
+                .hasMessage("Duplicate field display order values are not allowed.");
     }
 
     @Test
@@ -170,7 +212,7 @@ class TemplateDefinitionValidationServiceTest {
                 )
         ))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Duplicate status display_order values are not allowed.");
+                .hasMessage("Duplicate status display order values are not allowed.");
     }
 
     @Test
