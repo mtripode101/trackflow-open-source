@@ -1,0 +1,219 @@
+package com.trackflow.backend.module.runtime.application;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusEntity;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class TemplateDefinitionValidationServiceTest {
+
+    private final TemplateDefinitionValidationService validationService = new TemplateDefinitionValidationService();
+
+    @Test
+    void jobSearchActiveTemplateIsValid() {
+        assertThatCode(() -> validationService.validate(
+                activeDefinition("tpl-job-search-v1", "job-search", "Job Search", "application", "saved"),
+                List.of(
+                        field("field-company", "tpl-job-search-v1", "company", "Company", "text", true, 1),
+                        field("field-role", "tpl-job-search-v1", "role", "Role", "text", true, 2),
+                        field("field-job-link", "tpl-job-search-v1", "jobLink", "Job Link", "url", false, 3),
+                        field("field-notes", "tpl-job-search-v1", "notes", "Initial Notes", "textarea", false, 4)
+                ),
+                List.of(
+                        status("status-saved", "tpl-job-search-v1", "saved", "Saved", 1),
+                        status("status-applied", "tpl-job-search-v1", "applied", "Applied", 2),
+                        status("status-interview", "tpl-job-search-v1", "interview", "Interview", 3),
+                        status("status-offer", "tpl-job-search-v1", "offer", "Offer", 4),
+                        status("status-rejected", "tpl-job-search-v1", "rejected", "Rejected", 5)
+                )
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void projectTrackerActiveTemplateIsValid() {
+        assertThatCode(() -> validationService.validate(
+                activeDefinition("tpl-project-tracker-v1", "project-tracker", "Project Tracker", "project", "planned"),
+                List.of(
+                        field("field-name", "tpl-project-tracker-v1", "name", "Project Name", "text", true, 1),
+                        field("field-owner", "tpl-project-tracker-v1", "owner", "Owner", "text", false, 2),
+                        field("field-due-date", "tpl-project-tracker-v1", "dueDate", "Due Date", "date", false, 3),
+                        field("field-notes", "tpl-project-tracker-v1", "notes", "Notes", "textarea", false, 4)
+                ),
+                List.of(
+                        status("status-planned", "tpl-project-tracker-v1", "planned", "Planned", 1),
+                        status("status-in-progress", "tpl-project-tracker-v1", "in_progress", "In Progress", 2),
+                        status("status-blocked", "tpl-project-tracker-v1", "blocked", "Blocked", 3),
+                        status("status-done", "tpl-project-tracker-v1", "done", "Done", 4)
+                )
+        )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void rejectsInvalidInitialStatus() {
+        assertThatThrownBy(() -> validationService.validate(
+                activeDefinition("tpl-001", "project-tracker", "Project Tracker", "project", "missing"),
+                List.of(field("field-name", "tpl-001", "name", "Project Name", "text", true, 1)),
+                List.of(status("status-planned", "tpl-001", "planned", "Planned", 1))
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("initial_status must match one of the template statuses.");
+    }
+
+    @Test
+    void rejectsDuplicateFieldKeys() {
+        assertThatThrownBy(() -> validationService.validate(
+                activeDefinition("tpl-001", "project-tracker", "Project Tracker", "project", "planned"),
+                List.of(
+                        field("field-name-1", "tpl-001", "name", "Project Name", "text", true, 1),
+                        field("field-name-2", "tpl-001", "name", "Name Again", "text", false, 2)
+                ),
+                List.of(status("status-planned", "tpl-001", "planned", "Planned", 1))
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Duplicate field keys are not allowed.");
+    }
+
+    @Test
+    void rejectsDuplicateStatusValues() {
+        assertThatThrownBy(() -> validationService.validate(
+                activeDefinition("tpl-001", "project-tracker", "Project Tracker", "project", "planned"),
+                List.of(field("field-name", "tpl-001", "name", "Project Name", "text", true, 1)),
+                List.of(
+                        status("status-1", "tpl-001", "planned", "Planned", 1),
+                        status("status-2", "tpl-001", "planned", "Planned Again", 2)
+                )
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Duplicate status values are not allowed.");
+    }
+
+    @Test
+    void rejectsUnsupportedFieldType() {
+        assertThatThrownBy(() -> validationService.validate(
+                activeDefinition("tpl-001", "project-tracker", "Project Tracker", "project", "planned"),
+                List.of(field("field-name", "tpl-001", "name", "Project Name", "formula", true, 1)),
+                List.of(status("status-planned", "tpl-001", "planned", "Planned", 1))
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unsupported field type: formula");
+    }
+
+    @Test
+    void rejectsReservedFieldKeys() {
+        assertThatThrownBy(() -> validationService.validate(
+                activeDefinition("tpl-001", "project-tracker", "Project Tracker", "project", "planned"),
+                List.of(field("field-status", "tpl-001", "status", "Status", "text", true, 1)),
+                List.of(status("status-planned", "tpl-001", "planned", "Planned", 1))
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Reserved field keys are not allowed.");
+    }
+
+    @Test
+    void rejectsDuplicateFieldDisplayOrder() {
+        assertThatThrownBy(() -> validationService.validate(
+                activeDefinition("tpl-001", "project-tracker", "Project Tracker", "project", "planned"),
+                List.of(
+                        field("field-name", "tpl-001", "name", "Project Name", "text", true, 1),
+                        field("field-owner", "tpl-001", "owner", "Owner", "text", false, 1)
+                ),
+                List.of(status("status-planned", "tpl-001", "planned", "Planned", 1))
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Duplicate field display_order values are not allowed.");
+    }
+
+    @Test
+    void rejectsDuplicateStatusDisplayOrder() {
+        assertThatThrownBy(() -> validationService.validate(
+                activeDefinition("tpl-001", "project-tracker", "Project Tracker", "project", "planned"),
+                List.of(field("field-name", "tpl-001", "name", "Project Name", "text", true, 1)),
+                List.of(
+                        status("status-1", "tpl-001", "planned", "Planned", 1),
+                        status("status-2", "tpl-001", "blocked", "Blocked", 1)
+                )
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Duplicate status display_order values are not allowed.");
+    }
+
+    @Test
+    void activeTemplateIsImmutable() {
+        assertThatThrownBy(() -> validationService.assertMutable(
+                activeDefinition("tpl-job-search-v1", "job-search", "Job Search", "application", "saved")
+        ))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Only draft templates are editable. Current lifecycle status: active.");
+    }
+
+    @Test
+    void archivedTemplateIsImmutable() {
+        assertThatThrownBy(() -> validationService.assertMutable(
+                lifecycleDefinition("tpl-archived-v1", "archived-template", "Archived Template", "application", "saved", "archived", false)
+        ))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Only draft templates are editable. Current lifecycle status: archived.");
+    }
+
+    private TemplateDefinitionEntity activeDefinition(
+            String id,
+            String templateId,
+            String name,
+            String recordType,
+            String initialStatus
+    ) {
+        return lifecycleDefinition(id, templateId, name, recordType, initialStatus, "active", true);
+    }
+
+    private TemplateDefinitionEntity lifecycleDefinition(
+            String id,
+            String templateId,
+            String name,
+            String recordType,
+            String initialStatus,
+            String lifecycleStatus,
+            boolean active
+    ) {
+        return new TemplateDefinitionEntity(
+                id,
+                templateId,
+                1,
+                name,
+                "template description",
+                recordType,
+                initialStatus,
+                true,
+                active,
+                lifecycleStatus,
+                LocalDateTime.parse("2026-05-11T10:15:00"),
+                LocalDateTime.parse("2026-05-11T10:15:00")
+        );
+    }
+
+    private TemplateFieldEntity field(
+            String id,
+            String templateDefinitionId,
+            String key,
+            String label,
+            String type,
+            boolean required,
+            int displayOrder
+    ) {
+        return new TemplateFieldEntity(id, templateDefinitionId, key, label, type, required, displayOrder);
+    }
+
+    private TemplateStatusEntity status(
+            String id,
+            String templateDefinitionId,
+            String value,
+            String label,
+            int displayOrder
+    ) {
+        return new TemplateStatusEntity(id, templateDefinitionId, value, label, displayOrder);
+    }
+}
