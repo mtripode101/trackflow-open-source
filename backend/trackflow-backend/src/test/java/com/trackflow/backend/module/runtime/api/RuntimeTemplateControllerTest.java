@@ -1,0 +1,61 @@
+package com.trackflow.backend.module.runtime.api;
+
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeService;
+import java.time.OffsetDateTime;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(RuntimeTemplateController.class)
+class RuntimeTemplateControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private GenericRecordRuntimeService genericRecordRuntimeService;
+
+    @Test
+    void createRuntimeRecordReturnsCreatedResponse() throws Exception {
+        given(genericRecordRuntimeService.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new GenericRuntimeRecordResponse(
+                        "rec-001",
+                        "REC-001",
+                        "travel-planner",
+                        1,
+                        "travel-plan",
+                        "planned",
+                        OffsetDateTime.parse("2026-05-13T13:00:00Z"),
+                        Map.of("name", "Trip to Japan")
+                ));
+
+        mockMvc.perform(post("/api/v1/internal/runtime/templates/travel-planner/records")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fieldValues": {
+                                    "name": "Trip to Japan"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.recordId").value("rec-001"))
+                .andExpect(jsonPath("$.templateId").value("travel-planner"))
+                .andExpect(jsonPath("$.recordType").value("travel-plan"))
+                .andExpect(jsonPath("$.status").value("planned"))
+                .andExpect(jsonPath("$.fieldValues.name").value("Trip to Japan"));
+
+        verify(genericRecordRuntimeService)
+                .createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any());
+    }
+}
