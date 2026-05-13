@@ -2,6 +2,7 @@ package com.trackflow.backend.module.runtime.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.trackflow.backend.module.runtime.application.impl.TemplateMetadataServiceImpl;
@@ -23,6 +24,9 @@ import org.springframework.web.server.ResponseStatusException;
 @ExtendWith(MockitoExtension.class)
 class TemplateMetadataServiceTest {
 
+    private static final TemplateDefinitionValidationService VALIDATION_SERVICE =
+            new TemplateDefinitionValidationService();
+
     @Mock
     private TemplateDefinitionRepository templateDefinitionRepository;
 
@@ -36,11 +40,7 @@ class TemplateMetadataServiceTest {
 
     @Test
     void returnsTheSeededJobSearchTemplate() {
-        service = new TemplateMetadataServiceImpl(
-                templateDefinitionRepository,
-                templateFieldRepository,
-                templateStatusRepository
-        );
+        service = createService();
         stubJobSearchTemplate();
 
         TemplateMetadata template = service.getTemplate("job-search");
@@ -53,11 +53,7 @@ class TemplateMetadataServiceTest {
 
     @Test
     void jobSearchTemplateContainsExpectedFields() {
-        service = new TemplateMetadataServiceImpl(
-                templateDefinitionRepository,
-                templateFieldRepository,
-                templateStatusRepository
-        );
+        service = createService();
         stubJobSearchTemplate();
 
         TemplateMetadata template = service.getTemplate("job-search");
@@ -74,11 +70,7 @@ class TemplateMetadataServiceTest {
 
     @Test
     void jobSearchTemplateContainsExpectedStatuses() {
-        service = new TemplateMetadataServiceImpl(
-                templateDefinitionRepository,
-                templateFieldRepository,
-                templateStatusRepository
-        );
+        service = createService();
         stubJobSearchTemplate();
 
         TemplateMetadata template = service.getTemplate("job-search");
@@ -90,82 +82,240 @@ class TemplateMetadataServiceTest {
 
     @Test
     void unknownTemplateReturnsNotFound() {
-        service = new TemplateMetadataServiceImpl(
-                templateDefinitionRepository,
-                templateFieldRepository,
-                templateStatusRepository
-        );
-        when(templateDefinitionRepository.findFirstByTemplateIdAndActiveTrueOrderByTemplateVersionDesc("unknown"))
-                .thenReturn(Optional.empty());
+        service = createService();
+        when(templateDefinitionRepository.findFirstByTemplateIdAndLifecycleStatusAndActiveTrueOrderByTemplateVersionDesc(
+                "unknown",
+                "active"
+        )).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getTemplate("unknown"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Template not found: unknown");
     }
 
-    private void stubJobSearchTemplate() {
-        TemplateDefinitionEntity definition = new TemplateDefinitionEntity(
+    @Test
+    void listActiveTemplatesReturnsOnlyPublicSafeSummaries() {
+        service = createService();
+
+        when(templateDefinitionRepository.findByLifecycleStatusAndActiveTrueOrderByNameAscTemplateVersionAsc("active"))
+                .thenReturn(List.of(
+                        activeDefinition(
+                                "tpl-job-search-v1",
+                                "job-search",
+                                "Job Search",
+                                "Track job applications through statuses, notes, and timeline events.",
+                                "application",
+                                "saved",
+                                LocalDateTime.parse("2026-05-11T10:15:00")
+                        ),
+                        activeDefinition(
+                                "tpl-project-tracker-v1",
+                                "project-tracker",
+                                "Project Tracker",
+                                "Track projects through planning, execution, review, and completion.",
+                                "project",
+                                "planned",
+                                LocalDateTime.parse("2026-05-11T10:16:00")
+                        )
+                ));
+        stubDefinitionDetails("tpl-job-search-v1", jobSearchFields(), jobSearchStatuses());
+        stubDefinitionDetails("tpl-project-tracker-v1", projectTrackerFields(), projectTrackerStatuses());
+
+        assertThat(service.listActiveTemplates())
+                .extracting(template -> template.templateId() + ":" + template.templateVersion() + ":" + template.name())
+                .containsExactly("job-search:1:Job Search", "project-tracker:1:Project Tracker");
+        verify(templateDefinitionRepository).findByLifecycleStatusAndActiveTrueOrderByNameAscTemplateVersionAsc("active");
+    }
+
+    @Test
+    void getRuntimeContextUsesPersistedDefinitionValues() {
+        service = createService();
+        when(templateDefinitionRepository.findFirstByTemplateIdAndLifecycleStatusAndActiveTrueOrderByTemplateVersionDesc(
+                "job-search",
+                "active"
+        )).thenReturn(Optional.of(activeDefinition(
                 "tpl-job-search-v1",
                 "job-search",
-                1,
                 "Job Search",
                 "Track job applications through statuses, notes, and timeline events.",
                 "application",
                 "saved",
-                true,
-                true,
-                LocalDateTime.parse("2026-05-11T10:15:00"),
                 LocalDateTime.parse("2026-05-11T10:15:00")
-        );
+        )));
+        stubDefinitionDetails("tpl-job-search-v1", jobSearchFields(), jobSearchStatuses());
 
-        when(templateDefinitionRepository.findFirstByTemplateIdAndActiveTrueOrderByTemplateVersionDesc("job-search"))
-                .thenReturn(Optional.of(definition));
-        when(templateFieldRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc("tpl-job-search-v1"))
-                .thenReturn(List.of(
-                        new TemplateFieldEntity(
-                                "field-company",
-                                "tpl-job-search-v1",
-                                "company",
-                                "Company",
-                                "text",
-                                true,
-                                1
-                        ),
-                        new TemplateFieldEntity(
-                                "field-role",
-                                "tpl-job-search-v1",
-                                "role",
-                                "Role",
-                                "text",
-                                true,
-                                2
-                        ),
-                        new TemplateFieldEntity(
-                                "field-job-link",
-                                "tpl-job-search-v1",
-                                "jobLink",
-                                "Job Link",
-                                "url",
-                                false,
-                                3
-                        ),
-                        new TemplateFieldEntity(
-                                "field-notes",
-                                "tpl-job-search-v1",
-                                "notes",
-                                "Initial Notes",
-                                "textarea",
-                                false,
-                                4
-                        )
-                ));
-        when(templateStatusRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc("tpl-job-search-v1"))
-                .thenReturn(List.of(
-                        new TemplateStatusEntity("status-saved", "tpl-job-search-v1", "saved", "Saved", 1),
-                        new TemplateStatusEntity("status-applied", "tpl-job-search-v1", "applied", "Applied", 2),
-                        new TemplateStatusEntity("status-interview", "tpl-job-search-v1", "interview", "Interview", 3),
-                        new TemplateStatusEntity("status-offer", "tpl-job-search-v1", "offer", "Offer", 4),
-                        new TemplateStatusEntity("status-rejected", "tpl-job-search-v1", "rejected", "Rejected", 5)
-                ));
+        TemplateRuntimeContext runtimeContext = service.getRuntimeContext("job-search");
+
+        assertThat(runtimeContext.templateId()).isEqualTo("job-search");
+        assertThat(runtimeContext.templateVersion()).isEqualTo(1);
+        assertThat(runtimeContext.recordType()).isEqualTo("application");
+        assertThat(runtimeContext.initialStatus()).isEqualTo("saved");
+    }
+
+    @Test
+    void returnsTheSeededProjectTrackerTemplateInDisplayOrder() {
+        service = createService();
+        stubProjectTrackerTemplate();
+
+        TemplateMetadata template = service.getTemplate("project-tracker");
+
+        assertThat(template.templateId()).isEqualTo("project-tracker");
+        assertThat(template.templateVersion()).isEqualTo(1);
+        assertThat(template.name()).isEqualTo("Project Tracker");
+        assertThat(template.fields())
+                .extracting(TemplateFieldMetadata::key)
+                .containsExactly("name", "owner", "dueDate", "notes");
+        assertThat(template.statuses())
+                .extracting(TemplateStatusMetadata::value)
+                .containsExactly("planned", "in_progress", "blocked", "done");
+    }
+
+    @Test
+    void invalidLifecycleActiveTemplateFailsWithControlledError() {
+        service = createService();
+        when(templateDefinitionRepository.findFirstByTemplateIdAndLifecycleStatusAndActiveTrueOrderByTemplateVersionDesc(
+                "job-search",
+                "active"
+        )).thenReturn(Optional.of(activeDefinition(
+                "tpl-job-search-v1",
+                "job-search",
+                "Job Search",
+                "Track job applications through statuses, notes, and timeline events.",
+                "application",
+                "missing",
+                LocalDateTime.parse("2026-05-11T10:15:00")
+        )));
+        stubDefinitionDetails("tpl-job-search-v1", jobSearchFields(), jobSearchStatuses());
+
+        assertThatThrownBy(() -> service.getRuntimeContext("job-search"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Persisted template metadata is invalid for template: job-search");
+    }
+
+    @Test
+    void draftTemplateCannotBeResolvedAsRuntimeTemplate() {
+        service = createService();
+        when(templateDefinitionRepository.findFirstByTemplateIdAndLifecycleStatusAndActiveTrueOrderByTemplateVersionDesc(
+                "reading-list",
+                "active"
+        )).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getRuntimeContext("reading-list"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Template not found: reading-list");
+    }
+
+    private TemplateMetadataService createService() {
+        return new TemplateMetadataServiceImpl(
+                templateDefinitionRepository,
+                templateFieldRepository,
+                templateStatusRepository,
+                VALIDATION_SERVICE
+        );
+    }
+
+    private void stubJobSearchTemplate() {
+        when(templateDefinitionRepository.findFirstByTemplateIdAndLifecycleStatusAndActiveTrueOrderByTemplateVersionDesc(
+                "job-search",
+                "active"
+        )).thenReturn(Optional.of(activeDefinition(
+                "tpl-job-search-v1",
+                "job-search",
+                "Job Search",
+                "Track job applications through statuses, notes, and timeline events.",
+                "application",
+                "saved",
+                LocalDateTime.parse("2026-05-11T10:15:00")
+        )));
+        stubDefinitionDetails("tpl-job-search-v1", jobSearchFields(), jobSearchStatuses());
+    }
+
+    private void stubProjectTrackerTemplate() {
+        when(templateDefinitionRepository.findFirstByTemplateIdAndLifecycleStatusAndActiveTrueOrderByTemplateVersionDesc(
+                "project-tracker",
+                "active"
+        )).thenReturn(Optional.of(activeDefinition(
+                "tpl-project-tracker-v1",
+                "project-tracker",
+                "Project Tracker",
+                "Track projects through planning, execution, review, and completion.",
+                "project",
+                "planned",
+                LocalDateTime.parse("2026-05-11T10:16:00")
+        )));
+        stubDefinitionDetails("tpl-project-tracker-v1", projectTrackerFields(), projectTrackerStatuses());
+    }
+
+    private void stubDefinitionDetails(
+            String templateDefinitionId,
+            List<TemplateFieldEntity> fields,
+            List<TemplateStatusEntity> statuses
+    ) {
+        when(templateFieldRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinitionId))
+                .thenReturn(fields);
+        when(templateStatusRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinitionId))
+                .thenReturn(statuses);
+    }
+
+    private TemplateDefinitionEntity activeDefinition(
+            String id,
+            String templateId,
+            String name,
+            String description,
+            String recordType,
+            String initialStatus,
+            LocalDateTime createdAt
+    ) {
+        return new TemplateDefinitionEntity(
+                id,
+                templateId,
+                1,
+                name,
+                description,
+                recordType,
+                initialStatus,
+                true,
+                true,
+                "active",
+                createdAt,
+                createdAt
+        );
+    }
+
+    private List<TemplateFieldEntity> jobSearchFields() {
+        return List.of(
+                new TemplateFieldEntity("field-company", "tpl-job-search-v1", "company", "Company", "text", true, 1),
+                new TemplateFieldEntity("field-role", "tpl-job-search-v1", "role", "Role", "text", true, 2),
+                new TemplateFieldEntity("field-job-link", "tpl-job-search-v1", "jobLink", "Job Link", "url", false, 3),
+                new TemplateFieldEntity("field-notes", "tpl-job-search-v1", "notes", "Initial Notes", "textarea", false, 4)
+        );
+    }
+
+    private List<TemplateStatusEntity> jobSearchStatuses() {
+        return List.of(
+                new TemplateStatusEntity("status-saved", "tpl-job-search-v1", "saved", "Saved", 1),
+                new TemplateStatusEntity("status-applied", "tpl-job-search-v1", "applied", "Applied", 2),
+                new TemplateStatusEntity("status-interview", "tpl-job-search-v1", "interview", "Interview", 3),
+                new TemplateStatusEntity("status-offer", "tpl-job-search-v1", "offer", "Offer", 4),
+                new TemplateStatusEntity("status-rejected", "tpl-job-search-v1", "rejected", "Rejected", 5)
+        );
+    }
+
+    private List<TemplateFieldEntity> projectTrackerFields() {
+        return List.of(
+                new TemplateFieldEntity("field-name", "tpl-project-tracker-v1", "name", "Project Name", "text", true, 1),
+                new TemplateFieldEntity("field-owner", "tpl-project-tracker-v1", "owner", "Owner", "text", false, 2),
+                new TemplateFieldEntity("field-due-date", "tpl-project-tracker-v1", "dueDate", "Due Date", "date", false, 3),
+                new TemplateFieldEntity("field-notes", "tpl-project-tracker-v1", "notes", "Notes", "textarea", false, 4)
+        );
+    }
+
+    private List<TemplateStatusEntity> projectTrackerStatuses() {
+        return List.of(
+                new TemplateStatusEntity("status-planned", "tpl-project-tracker-v1", "planned", "Planned", 1),
+                new TemplateStatusEntity("status-in-progress", "tpl-project-tracker-v1", "in_progress", "In Progress", 2),
+                new TemplateStatusEntity("status-blocked", "tpl-project-tracker-v1", "blocked", "Blocked", 3),
+                new TemplateStatusEntity("status-done", "tpl-project-tracker-v1", "done", "Done", 4)
+        );
     }
 }

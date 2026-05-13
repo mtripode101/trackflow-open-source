@@ -4,10 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
-import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
-import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionRepository;
-import java.time.LocalDateTime;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -18,25 +14,13 @@ import org.springframework.web.server.ResponseStatusException;
 class DefaultTemplateContextResolverTest {
 
     @Mock
-    private TemplateDefinitionRepository templateDefinitionRepository;
+    private TemplateMetadataService templateMetadataService;
 
     @Test
     void resolvesTheNormalizedJobSearchTemplateContext() {
-        when(templateDefinitionRepository.findFirstByTemplateIdAndActiveTrueOrderByTemplateVersionDesc("job-search"))
-                .thenReturn(Optional.of(new TemplateDefinitionEntity(
-                        "tpl-job-search-v1",
-                        "job-search",
-                        1,
-                        "Job Search",
-                        "Track job applications through statuses, notes, and timeline events.",
-                        "application",
-                        "saved",
-                        true,
-                        true,
-                        LocalDateTime.parse("2026-05-11T10:15:00"),
-                        LocalDateTime.parse("2026-05-11T10:15:00")
-                )));
-        DefaultTemplateContextResolver resolver = new DefaultTemplateContextResolver(templateDefinitionRepository);
+        when(templateMetadataService.getRuntimeContext("job-search"))
+                .thenReturn(new TemplateRuntimeContext("job-search", 1, "application", "saved"));
+        DefaultTemplateContextResolver resolver = new DefaultTemplateContextResolver(templateMetadataService);
 
         TemplateRuntimeContext context = resolver.resolveRuntimeContext("ws-001", "mod-001", "application");
 
@@ -48,12 +32,35 @@ class DefaultTemplateContextResolverTest {
 
     @Test
     void missingPersistedTemplateMetadataFailsWithControlledError() {
-        when(templateDefinitionRepository.findFirstByTemplateIdAndActiveTrueOrderByTemplateVersionDesc("job-search"))
-                .thenReturn(Optional.empty());
-        DefaultTemplateContextResolver resolver = new DefaultTemplateContextResolver(templateDefinitionRepository);
+        when(templateMetadataService.getRuntimeContext("job-search"))
+                .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Template not found: job-search"));
+        DefaultTemplateContextResolver resolver = new DefaultTemplateContextResolver(templateMetadataService);
 
         assertThatThrownBy(() -> resolver.resolveRuntimeContext("ws-001", "mod-001", "application"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Runtime template metadata is missing for template: job-search");
+    }
+
+    @Test
+    void explicitTemplateResolutionUsesPersistedMetadata() {
+        when(templateMetadataService.getRuntimeContext("job-search"))
+                .thenReturn(new TemplateRuntimeContext("job-search", 1, "application", "saved"));
+        DefaultTemplateContextResolver resolver = new DefaultTemplateContextResolver(templateMetadataService);
+
+        TemplateRuntimeContext context = resolver.resolveRuntimeContext("ws-001", "mod-001", "application", "job-search");
+
+        assertThat(context.templateId()).isEqualTo("job-search");
+        assertThat(context.templateVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void explicitTemplateResolutionRejectsMismatchedRecordTypes() {
+        when(templateMetadataService.getRuntimeContext("job-search"))
+                .thenReturn(new TemplateRuntimeContext("job-search", 1, "task", "queued"));
+        DefaultTemplateContextResolver resolver = new DefaultTemplateContextResolver(templateMetadataService);
+
+        assertThatThrownBy(() -> resolver.resolveRuntimeContext("ws-001", "mod-001", "application", "job-search"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Resolved template record type does not match the requested runtime record type.");
     }
 }
