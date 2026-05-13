@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { ApiError } from "../../../shared/api/http-client";
 import { TemplateEditorPage } from "./TemplateEditorPage";
 import { fetchTemplateDetail } from "../api/templates-api";
 import {
@@ -128,6 +129,42 @@ describe("TemplateEditorPage", () => {
     expect(screen.getByText("fields: At least one field is required.")).toBeInTheDocument();
   });
 
+  test("validate draft success renders independently from save confirmation", async () => {
+    const user = userEvent.setup();
+    fetchTemplateDraftMock.mockResolvedValue(draftTemplate);
+    validateTemplateDraftMock.mockResolvedValue({
+      valid: true,
+      errors: [],
+    });
+
+    renderEditor("/app/templates/reading-list/edit");
+
+    await waitFor(() => expect(screen.getByDisplayValue("Reading List")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Validate draft" }));
+
+    await waitFor(() => expect(screen.getByText("Draft is ready to publish.")).toBeInTheDocument());
+    expect(screen.getByText("Template validation passed.")).toBeInTheDocument();
+  });
+
+  test("successful draft save shows visible confirmation", async () => {
+    const user = userEvent.setup();
+    fetchTemplateDraftMock.mockResolvedValue(draftTemplate);
+    updateTemplateDraftMock.mockResolvedValue({
+      ...draftTemplate,
+      name: "Reading List Updated",
+    });
+
+    renderEditor("/app/templates/reading-list/edit");
+
+    await waitFor(() => expect(screen.getByDisplayValue("Reading List")).toBeInTheDocument());
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "Reading List Updated");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Draft saved."));
+    expect(screen.queryByText("Template validation passed.")).not.toBeInTheDocument();
+  });
+
   test("publish success updates UI to read-only state", async () => {
     const user = userEvent.setup();
     fetchTemplateDraftMock.mockResolvedValue(draftTemplate);
@@ -171,7 +208,7 @@ describe("TemplateEditorPage", () => {
   });
 
   test("active template edit route renders read-only state", async () => {
-    fetchTemplateDraftMock.mockRejectedValue(new Error("Draft template not found: job-search"));
+    fetchTemplateDraftMock.mockRejectedValue(new ApiError("Resource not found.", 404, "not_found"));
     fetchTemplateDetailMock.mockResolvedValue({
       templateId: "job-search",
       name: "Job Search",
@@ -185,5 +222,34 @@ describe("TemplateEditorPage", () => {
 
     await waitFor(() => expect(screen.getByText("This template is not editable from the current lifecycle state.")).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
+  });
+
+  test("archived template edit route renders read-only state", async () => {
+    fetchTemplateDraftMock.mockRejectedValue(new ApiError("Resource not found.", 404, "not_found"));
+    fetchTemplateDetailMock.mockResolvedValue({
+      templateId: "old-travel-planner",
+      name: "Old Travel Planner",
+      description: "Archived planning template.",
+      lifecycleStatus: "archived",
+      fields: [{ key: "destination", label: "Destination", type: "text", required: true }],
+      statuses: [{ value: "planned", label: "Planned" }],
+    });
+
+    renderEditor("/app/templates/old-travel-planner/edit");
+
+    await waitFor(() => expect(screen.getByText("Old Travel Planner")).toBeInTheDocument());
+    expect(screen.getByText("Archived")).toBeInTheDocument();
+    expect(screen.getByText("This template is not editable from the current lifecycle state.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
+  });
+
+  test("missing template edit route renders not-found state", async () => {
+    fetchTemplateDraftMock.mockRejectedValue(new ApiError("Resource not found.", 404, "not_found"));
+    fetchTemplateDetailMock.mockRejectedValue(new ApiError("Resource not found.", 404, "not_found"));
+
+    renderEditor("/app/templates/missing-template/edit");
+
+    await waitFor(() => expect(screen.getByText("Template editor unavailable.")).toBeInTheDocument());
+    expect(screen.getByText("Template not found.")).toBeInTheDocument();
   });
 });

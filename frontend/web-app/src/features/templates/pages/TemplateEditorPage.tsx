@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChangeEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { isApiErrorWithStatus } from "../../../shared/api/http-client";
 import { fetchTemplateDetail } from "../api/templates-api";
 import {
   createTemplateDraft,
@@ -52,6 +53,7 @@ export function TemplateEditorPage() {
 
   const [draftInput, setDraftInput] = useState<TemplateDraftInput>(createBlankDraftInput());
   const [validationResult, setValidationResult] = useState<TemplateValidationResult | null>(null);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [publishedTemplate, setPublishedTemplate] = useState<TemplateDraft | null>(null);
 
@@ -65,13 +67,18 @@ export function TemplateEditorPage() {
         const draft = await fetchTemplateDraft(currentTemplateId);
         return { kind: "draft", template: draft };
       } catch (error) {
-        const message = error instanceof Error ? error.message : "";
-        if (!message.includes("Draft template not found")) {
+        if (!isApiErrorWithStatus(error, 404)) {
           throw error;
         }
 
-        const activeTemplate = await fetchTemplateDetail(currentTemplateId);
-        return { kind: "readonly", template: activeTemplate };
+        try {
+          const template = await fetchTemplateDetail(currentTemplateId);
+          return { kind: "readonly", template };
+        } catch (detailError) {
+          throw isApiErrorWithStatus(detailError, 404)
+            ? new Error("Template not found.")
+            : detailError;
+        }
       }
     },
   });
@@ -80,13 +87,17 @@ export function TemplateEditorPage() {
     if (editorQuery.data?.kind === "draft") {
       setDraftInput(toDraftInput(editorQuery.data.template));
       setPublishedTemplate(null);
+      setSaveMessage(null);
+      setStatusMessage(null);
+      setValidationResult(null);
     }
   }, [editorQuery.data]);
 
   const createDraftMutation = useMutation({
     mutationFn: createTemplateDraft,
     onSuccess: async (draft) => {
-      setStatusMessage("Draft created.");
+      setSaveMessage("Draft created.");
+      setStatusMessage(null);
       setValidationResult(null);
       await queryClient.invalidateQueries({ queryKey: ["templates", "active"] });
       navigate(`/app/templates/${draft.templateId}/edit`, { replace: true });
@@ -97,7 +108,8 @@ export function TemplateEditorPage() {
     mutationFn: (input: TemplateDraftInput) => updateTemplateDraft(templateId ?? "", input),
     onSuccess: (draft) => {
       setDraftInput(toDraftInput(draft));
-      setStatusMessage("Draft saved.");
+      setSaveMessage("Draft saved.");
+      setStatusMessage(null);
       setValidationResult(null);
     },
   });
@@ -105,6 +117,7 @@ export function TemplateEditorPage() {
   const validateDraftMutation = useMutation({
     mutationFn: () => validateTemplateDraft(templateId ?? ""),
     onSuccess: (validation) => {
+      setSaveMessage(null);
       setValidationResult(validation);
       setStatusMessage(validation.valid ? "Draft is ready to publish." : null);
     },
@@ -113,6 +126,7 @@ export function TemplateEditorPage() {
   const publishDraftMutation = useMutation({
     mutationFn: () => publishTemplateDraft(templateId ?? ""),
     onSuccess: async (response: TemplatePublicationResult) => {
+      setSaveMessage(null);
       setValidationResult(response.validation);
 
       if (response.published && response.template) {
@@ -142,6 +156,7 @@ export function TemplateEditorPage() {
   function updateDraftField<K extends keyof TemplateDraftInput>(key: K, value: TemplateDraftInput[K]) {
     setDraftInput((current) => ({ ...current, [key]: value }));
     setValidationResult(null);
+    setSaveMessage(null);
     setStatusMessage(null);
   }
 
@@ -235,8 +250,12 @@ export function TemplateEditorPage() {
             </span>
           </header>
 
-          {validationResult || statusMessage ? (
-            <TemplateValidationSummary validation={validationResult} successMessage={statusMessage ?? undefined} />
+          {statusMessage ? (
+            <SuccessMessage>{statusMessage}</SuccessMessage>
+          ) : null}
+
+          {validationResult ? (
+            <TemplateValidationSummary validation={validationResult} />
           ) : null}
 
           <section style={panelStyle}>
@@ -279,8 +298,16 @@ export function TemplateEditorPage() {
             <div style={{ ...panelStyle, color: "#b91c1c" }}>{editorError}</div>
           ) : null}
 
-          {validationResult || statusMessage ? (
-            <TemplateValidationSummary validation={validationResult} successMessage={statusMessage ?? undefined} />
+          {saveMessage ? (
+            <SuccessMessage>{saveMessage}</SuccessMessage>
+          ) : null}
+
+          {statusMessage ? (
+            <SuccessMessage>{statusMessage}</SuccessMessage>
+          ) : null}
+
+          {validationResult ? (
+            <TemplateValidationSummary validation={validationResult} />
           ) : null}
 
           <section style={panelStyle}>
@@ -528,6 +555,24 @@ export function TemplateEditorPage() {
         </div>
       ) : null}
     </main>
+  );
+}
+
+function SuccessMessage({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      role="status"
+      style={{
+        borderRadius: 14,
+        border: "1px solid #99f6e4",
+        backgroundColor: "#ecfeff",
+        color: "#0f766e",
+        padding: "0.85rem 1rem",
+        fontWeight: 700,
+      }}
+    >
+      {children}
+    </div>
   );
 }
 

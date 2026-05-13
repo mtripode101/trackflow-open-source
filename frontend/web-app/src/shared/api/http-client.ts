@@ -1,5 +1,16 @@
 type UnauthorizedHandler = () => void;
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8095";
 
 let accessToken: string | null = null;
@@ -46,26 +57,41 @@ export async function readJson<T>(response: Response, fallbackMessage: string): 
     return response.json() as Promise<T>;
   }
 
-  throw new Error(await extractApiErrorMessage(response, fallbackMessage));
+  const payload = await extractApiError(response, fallbackMessage);
+  throw new ApiError(payload.message, response.status, payload.code);
 }
 
-async function extractApiErrorMessage(response: Response, fallbackMessage: string): Promise<string> {
+export function isApiErrorWithStatus(error: unknown, status: number) {
+  return error instanceof ApiError && error.status === status;
+}
+
+async function extractApiError(
+  response: Response,
+  fallbackMessage: string,
+): Promise<{ message: string; code?: string }> {
   const contentType = response.headers.get("content-type") ?? "";
 
   if (contentType.includes("application/json")) {
     const payload = (await response.json()) as {
+      code?: string;
       error?: string;
       message?: string;
       fieldErrors?: Array<{ field: string; message: string }>;
     };
 
     if (payload.fieldErrors && payload.fieldErrors.length > 0) {
-      return payload.fieldErrors.map((fieldError) => `${fieldError.field}: ${fieldError.message}`).join(" | ");
+      return {
+        code: payload.code ?? payload.error,
+        message: payload.fieldErrors.map((fieldError) => `${fieldError.field}: ${fieldError.message}`).join(" | "),
+      };
     }
 
-    return payload.message ?? payload.error ?? fallbackMessage;
+    return {
+      code: payload.code ?? payload.error,
+      message: payload.message ?? payload.error ?? fallbackMessage,
+    };
   }
 
   const text = await response.text();
-  return text || fallbackMessage;
+  return { message: text || fallbackMessage };
 }
