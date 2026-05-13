@@ -34,9 +34,15 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login")
                         .permitAll()
-                        .requestMatchers(HttpMethod.OPTIONS, "/api/v1/template-admin/**")
+                        .requestMatchers(HttpMethod.OPTIONS, "/api/v1/template-admin/**", "/api/v1/runtime/**")
                         .permitAll()
-                        .requestMatchers("/api/v1/auth/me", "/api/v1/job-search/**", "/api/v1/templates/**", "/api/v1/template-admin/**")
+                        .requestMatchers(
+                                "/api/v1/auth/me",
+                                "/api/v1/job-search/**",
+                                "/api/v1/templates/**",
+                                "/api/v1/template-admin/**",
+                                "/api/v1/runtime/**"
+                        )
                         .authenticated()
                         .anyRequest()
                         .permitAll())
