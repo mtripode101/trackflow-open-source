@@ -44,6 +44,23 @@ export function TemplateListPage() {
           Review the active runtime-safe templates, their lifecycle state, and their metadata
           detail without opening any builder or editing flow.
         </p>
+        <div>
+          <Link
+            to="/app/templates/new"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              borderRadius: 999,
+              backgroundColor: "#0f766e",
+              color: "#ffffff",
+              padding: "0.7rem 1rem",
+              textDecoration: "none",
+              fontWeight: 700,
+            }}
+          >
+            Create draft
+          </Link>
+        </div>
       </header>
 
       {templatesQuery.isLoading ? <div style={panelStyle}>Loading templates...</div> : null}
@@ -78,7 +95,7 @@ export function TemplateListPage() {
                   </div>
                   <p style={{ margin: 0, color: "#475569", lineHeight: 1.6 }}>{template.description}</p>
                   <span style={{ color: "#64748b", fontSize: "0.9rem" }}>
-                    Template ID: {template.templateId} · Version {template.templateVersion}
+                    Template ID: {template.templateId} | Version {template.templateVersion}
                   </span>
                 </div>
 

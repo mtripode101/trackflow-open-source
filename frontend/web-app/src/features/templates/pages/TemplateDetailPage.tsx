@@ -33,7 +33,7 @@ export function TemplateDetailPage() {
     <main style={pageWidthStyle}>
       <div style={{ marginBottom: "1.25rem" }}>
         <Link to="/app/templates" style={{ color: "#0f766e", textDecoration: "none", fontWeight: 600 }}>
-          ← Back to templates
+          {"<-"} Back to templates
         </Link>
       </div>
 

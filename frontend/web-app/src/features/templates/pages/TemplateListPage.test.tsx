@@ -63,5 +63,6 @@ describe("TemplateListPage", () => {
 
     expect(screen.getAllByText("Active")).toHaveLength(2);
     expect(screen.getAllByRole("link", { name: "View detail" })).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Create draft" })).toBeInTheDocument();
   });
 });

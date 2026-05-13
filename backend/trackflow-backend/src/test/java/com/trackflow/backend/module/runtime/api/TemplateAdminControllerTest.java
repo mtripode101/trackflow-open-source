@@ -3,6 +3,7 @@ package com.trackflow.backend.module.runtime.api;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -117,6 +118,54 @@ class TemplateAdminControllerTest {
                 .andExpect(jsonPath("$.valid").value(false))
                 .andExpect(jsonPath("$.errors[0].code").value("missing_statuses"))
                 .andExpect(jsonPath("$.errors[0].field").value("statuses"));
+    }
+
+    @Test
+    void updateDraftReturnsUpdatedDraftTemplateDetail() throws Exception {
+        given(templateDraftService.updateDraft(org.mockito.ArgumentMatchers.eq("reading-list"), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new TemplateDraftResponse(
+                        "reading-list",
+                        1,
+                        "draft",
+                        "Reading List Updated",
+                        "Keep track of books to read.",
+                        "reading",
+                        "planned",
+                        List.of(new TemplateDraftFieldResponse("title", "Title", "text", true, 1)),
+                        List.of(new TemplateDraftStatusResponse("planned", "Planned", 1))
+                ));
+
+        mockMvc.perform(put("/api/v1/internal/template-admin/templates/reading-list/draft")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "templateId": "reading-list",
+                                  "name": "Reading List Updated",
+                                  "description": "Keep track of books to read.",
+                                  "recordType": "reading",
+                                  "initialStatus": "planned",
+                                  "fields": [
+                                    {
+                                      "fieldKey": "title",
+                                      "label": "Title",
+                                      "fieldType": "text",
+                                      "required": true,
+                                      "displayOrder": 1
+                                    }
+                                  ],
+                                  "statuses": [
+                                    {
+                                      "statusValue": "planned",
+                                      "label": "Planned",
+                                      "displayOrder": 1
+                                    }
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.templateId").value("reading-list"))
+                .andExpect(jsonPath("$.name").value("Reading List Updated"))
+                .andExpect(jsonPath("$.lifecycleStatus").value("draft"));
     }
 
     @Test

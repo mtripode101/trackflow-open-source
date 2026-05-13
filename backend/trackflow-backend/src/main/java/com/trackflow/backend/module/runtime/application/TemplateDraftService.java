@@ -111,6 +111,62 @@ public class TemplateDraftService {
         return toDraftResponse(definition, fields, statuses);
     }
 
+    @Transactional
+    public TemplateDraftResponse updateDraft(String templateId, CreateTemplateDraftRequest request) {
+        String normalizedTemplateId = requireTemplateId(templateId);
+        TemplateDefinitionEntity existingDefinition = templateDefinitionRepository
+                .findFirstByTemplateIdOrderByTemplateVersionDesc(normalizedTemplateId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Template not found: " + templateId));
+
+        try {
+            templateDefinitionValidationService.assertMutable(existingDefinition);
+        } catch (IllegalStateException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage(), exception);
+        }
+
+        String requestTemplateId = requireTemplateId(request.templateId());
+        if (!normalizedTemplateId.equals(requestTemplateId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Template ID cannot be changed in this wave."
+            );
+        }
+
+        TemplateDefinitionEntity updatedDefinition = new TemplateDefinitionEntity(
+                existingDefinition.getId(),
+                existingDefinition.getTemplateId(),
+                existingDefinition.getTemplateVersion(),
+                request.name(),
+                normalizeDescription(request.description()),
+                request.recordType(),
+                normalizeInitialStatus(request.initialStatus()),
+                existingDefinition.isSystemDefined(),
+                false,
+                TemplateLifecycleStatus.DRAFT.value(),
+                existingDefinition.getCreatedAt(),
+                LocalDateTime.now()
+        );
+
+        List<TemplateFieldEntity> fields = mapDraftFields(updatedDefinition.getId(), request.fields());
+        List<TemplateStatusEntity> statuses = mapDraftStatuses(updatedDefinition.getId(), request.statuses());
+
+        try {
+            templateDefinitionValidationService.validateDraft(updatedDefinition, fields, statuses);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage(), exception);
+        }
+
+        templateDefinitionRepository.save(updatedDefinition);
+        templateFieldRepository.deleteByTemplateDefinitionId(updatedDefinition.getId());
+        templateFieldRepository.flush();
+        templateStatusRepository.deleteByTemplateDefinitionId(updatedDefinition.getId());
+        templateStatusRepository.flush();
+        templateFieldRepository.saveAll(fields);
+        templateStatusRepository.saveAll(statuses);
+
+        return toDraftResponse(updatedDefinition, fields, statuses);
+    }
+
     private String requireTemplateId(String templateId) {
         if (templateId == null || templateId.trim().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "templateId is required.");

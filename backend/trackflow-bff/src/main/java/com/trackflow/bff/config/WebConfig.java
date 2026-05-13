@@ -22,7 +22,7 @@ public class WebConfig implements WebMvcConfigurer {
         // Keep CORS narrow and explicit for the current local frontend workflow.
         registry.addMapping("/api/**")
                 .allowedOrigins(allowedOrigin)
-                .allowedMethods("GET", "POST", "PATCH", "OPTIONS")
+                .allowedMethods("GET", "POST", "PUT", "PATCH", "OPTIONS")
                 .allowedHeaders("*");
     }
 }

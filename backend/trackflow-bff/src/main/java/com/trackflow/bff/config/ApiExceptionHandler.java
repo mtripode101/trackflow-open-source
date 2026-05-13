@@ -48,6 +48,25 @@ public class ApiExceptionHandler {
                 List.of()
         ));
     }
+
+    @ExceptionHandler(HttpClientErrorException.BadRequest.class)
+    public ResponseEntity<ApiErrorResponse> handleBackendBadRequest(HttpClientErrorException.BadRequest exception) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ApiErrorResponse(
+                "bad_request",
+                "Template request was rejected by backend validation.",
+                List.of()
+        ));
+    }
+
+    @ExceptionHandler(HttpClientErrorException.Conflict.class)
+    public ResponseEntity<ApiErrorResponse> handleBackendConflict(HttpClientErrorException.Conflict exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiErrorResponse(
+                "conflict",
+                "Template already exists or cannot be changed in the current lifecycle state.",
+                List.of()
+        ));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalArgument(IllegalArgumentException exception) {
         return ResponseEntity.badRequest().body(new ApiErrorResponse(
