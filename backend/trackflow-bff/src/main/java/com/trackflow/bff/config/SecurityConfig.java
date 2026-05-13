@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -33,7 +34,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login")
                         .permitAll()
-                        .requestMatchers("/api/v1/auth/me", "/api/v1/job-search/**", "/api/v1/templates")
+                        .requestMatchers(HttpMethod.OPTIONS, "/api/v1/template-admin/**")
+                        .permitAll()
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/job-search/**", "/api/v1/templates/**", "/api/v1/template-admin/**")
                         .authenticated()
                         .anyRequest()
                         .permitAll())

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { fetchActiveTemplates } from "./templates-api";
+import { fetchActiveTemplates, fetchTemplateDetail } from "./templates-api";
 import { setAccessToken, setUnauthorizedHandler } from "../../../shared/api/http-client";
 
 describe("templates-api", () => {
@@ -27,6 +27,7 @@ describe("templates-api", () => {
             templateVersion: 1,
             name: "Job Search",
             description: "Track job applications through statuses, notes, and timeline events.",
+            lifecycleStatus: "active",
           },
         ]),
         {
@@ -47,5 +48,50 @@ describe("templates-api", () => {
       }),
     );
     expect(templates[0].templateId).toBe("job-search");
+    expect(templates[0].lifecycleStatus).toBe("active");
+  });
+
+  test("loads one template detail from the BFF detail endpoint", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          templateId: "job-search",
+          name: "Job Search",
+          description: "Track job applications through statuses, notes, and timeline events.",
+          lifecycleStatus: "active",
+          fields: [
+            {
+              key: "company",
+              label: "Company",
+              type: "text",
+              required: true,
+            },
+          ],
+          statuses: [
+            {
+              value: "saved",
+              label: "Saved",
+            },
+          ],
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+          },
+        },
+      ),
+    );
+
+    const template = await fetchTemplateDetail("job-search");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8095/api/v1/templates/job-search",
+      expect.objectContaining({
+        headers: expect.any(Headers),
+      }),
+    );
+    expect(template.lifecycleStatus).toBe("active");
+    expect(template.fields[0].key).toBe("company");
   });
 });

@@ -3,6 +3,7 @@ package com.trackflow.backend.module.runtime.application;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusEntity;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -43,7 +44,7 @@ public class TemplateDefinitionValidationService {
             List<TemplateFieldEntity> fields,
             List<TemplateStatusEntity> statuses
     ) {
-        validateActivation(definition, fields, statuses);
+        throwIfInvalid(validatePersistedTemplateResult(definition, fields, statuses));
     }
 
     public void validateDraft(
@@ -51,34 +52,77 @@ public class TemplateDefinitionValidationService {
             List<TemplateFieldEntity> fields,
             List<TemplateStatusEntity> statuses
     ) {
-        requireText(definition.getTemplateId(), "template_id is required.");
-        requireSlugSafeTemplateId(definition.getTemplateId());
-        requireText(definition.getName(), "name is required.");
-        requireText(definition.getRecordType(), "record_type is required.");
-        TemplateLifecycleStatus.fromPersistenceValue(definition.getLifecycleStatus());
-
-        if (!statuses.isEmpty()) {
-            requireText(definition.getInitialStatus(), "initial_status is required when statuses are supplied.");
-        }
-
-        validateStatuses(statuses, normalizeOptional(definition.getInitialStatus()), false);
-        validateFields(fields, false);
+        throwIfInvalid(validateDraftResult(definition, fields, statuses));
     }
 
-    public void validateActivation(
+    public TemplateValidationResult validateDraftResult(
             TemplateDefinitionEntity definition,
             List<TemplateFieldEntity> fields,
             List<TemplateStatusEntity> statuses
     ) {
-        requireText(definition.getTemplateId(), "template_id is required.");
-        requireSlugSafeTemplateId(definition.getTemplateId());
-        requireText(definition.getName(), "name is required.");
-        requireText(definition.getRecordType(), "record_type is required.");
-        requireText(definition.getInitialStatus(), "initial_status is required.");
-        TemplateLifecycleStatus.fromPersistenceValue(definition.getLifecycleStatus());
+        List<TemplateValidationError> errors = new ArrayList<>();
 
-        validateStatuses(statuses, definition.getInitialStatus().trim(), true);
-        validateFields(fields, true);
+        validateCommonDefinition(definition, errors);
+
+        if (!statuses.isEmpty() && normalizeOptional(definition.getInitialStatus()).isBlank()) {
+            errors.add(error(
+                    "initial_status_missing",
+                    "initialStatus",
+                    "Initial status is required when template statuses are supplied."
+            ));
+        }
+
+        validateStatuses(statuses, normalizeOptional(definition.getInitialStatus()), false, errors);
+        validateFields(fields, false, errors);
+
+        return TemplateValidationResult.fromErrors(errors);
+    }
+
+    public TemplateValidationResult validateActivationResult(
+            TemplateDefinitionEntity definition,
+            List<TemplateFieldEntity> fields,
+            List<TemplateStatusEntity> statuses
+    ) {
+        List<TemplateValidationError> errors = new ArrayList<>();
+
+        validateCommonDefinition(definition, errors);
+
+        if (normalizeOptional(definition.getLifecycleStatus()).equalsIgnoreCase(TemplateLifecycleStatus.ACTIVE.value())
+                || normalizeOptional(definition.getLifecycleStatus()).equalsIgnoreCase(TemplateLifecycleStatus.ARCHIVED.value())) {
+            errors.add(error(
+                    "lifecycle_transition_invalid",
+                    "lifecycleStatus",
+                    "Only draft templates can be published."
+            ));
+        }
+
+        if (normalizeOptional(definition.getInitialStatus()).isBlank()) {
+            errors.add(error("initial_status_missing", "initialStatus", "Initial status is required."));
+        }
+
+        validateStatuses(statuses, normalizeOptional(definition.getInitialStatus()), true, errors);
+        validateFields(fields, true, errors);
+
+        return TemplateValidationResult.fromErrors(errors);
+    }
+
+    public TemplateValidationResult validatePersistedTemplateResult(
+            TemplateDefinitionEntity definition,
+            List<TemplateFieldEntity> fields,
+            List<TemplateStatusEntity> statuses
+    ) {
+        List<TemplateValidationError> errors = new ArrayList<>();
+
+        validateCommonDefinition(definition, errors);
+
+        if (normalizeOptional(definition.getInitialStatus()).isBlank()) {
+            errors.add(error("initial_status_missing", "initialStatus", "Initial status is required."));
+        }
+
+        validateStatuses(statuses, normalizeOptional(definition.getInitialStatus()), true, errors);
+        validateFields(fields, true, errors);
+
+        return TemplateValidationResult.fromErrors(errors);
     }
 
     public void assertMutable(TemplateDefinitionEntity definition) {
@@ -91,14 +135,47 @@ public class TemplateDefinitionValidationService {
         }
     }
 
+    private void validateCommonDefinition(TemplateDefinitionEntity definition, List<TemplateValidationError> errors) {
+        if (normalizeOptional(definition.getTemplateId()).isBlank()) {
+            errors.add(error("template_id_missing", "templateId", "Template ID is required."));
+        } else if (!TEMPLATE_ID_PATTERN.matcher(definition.getTemplateId().trim()).matches()) {
+            errors.add(error(
+                    "template_id_invalid",
+                    "templateId",
+                    "Template ID must be slug-safe: lowercase letters, numbers, and hyphens only."
+            ));
+        }
+
+        if (normalizeOptional(definition.getName()).isBlank()) {
+            errors.add(error("template_name_missing", "name", "Template name is required."));
+        }
+
+        if (normalizeOptional(definition.getRecordType()).isBlank()) {
+            errors.add(error("record_type_missing", "recordType", "Record type is required."));
+        }
+
+        if (!normalizeOptional(definition.getLifecycleStatus()).isBlank()) {
+            try {
+                TemplateLifecycleStatus.fromPersistenceValue(definition.getLifecycleStatus());
+            } catch (IllegalArgumentException exception) {
+                errors.add(error(
+                        "lifecycle_transition_invalid",
+                        "lifecycleStatus",
+                        "Template lifecycle status is invalid."
+                ));
+            }
+        }
+    }
+
     private void validateStatuses(
             List<TemplateStatusEntity> statuses,
             String initialStatus,
-            boolean requireAtLeastOneStatus
+            boolean requireAtLeastOneStatus,
+            List<TemplateValidationError> errors
     ) {
         if (statuses.isEmpty()) {
             if (requireAtLeastOneStatus) {
-                throw new IllegalArgumentException("At least one status is required.");
+                errors.add(error("missing_statuses", "statuses", "At least one status is required."));
             }
             return;
         }
@@ -108,35 +185,48 @@ public class TemplateDefinitionValidationService {
         boolean initialStatusExists = initialStatus.isBlank();
 
         for (TemplateStatusEntity status : statuses) {
-            String statusValue = normalizeRequired(status.getStatusValue(), "status value is required.");
-            String statusLabel = normalizeRequired(status.getLabel(), "status label is required.");
-            int displayOrder = requirePositive(status.getDisplayOrder(), "status display_order must be greater than zero.");
+            String statusValue = normalizeOptional(status.getStatusValue());
+            String statusLabel = normalizeOptional(status.getLabel());
+            int displayOrder = status.getDisplayOrder();
 
-            if (!normalizedStatuses.add(statusValue.toLowerCase())) {
-                throw new IllegalArgumentException("Duplicate status values are not allowed.");
+            if (statusValue.isBlank()) {
+                errors.add(error("status_value_missing", "statuses", "Status value is required."));
+            } else if (!normalizedStatuses.add(statusValue.toLowerCase())) {
+                errors.add(error("duplicate_status_value", "statuses", "Duplicate status values are not allowed."));
             }
-            if (!statusDisplayOrders.add(displayOrder)) {
-                throw new IllegalArgumentException("Duplicate status display_order values are not allowed.");
+
+            if (displayOrder <= 0) {
+                errors.add(error("duplicate_display_order", "statuses", "Status display order must be greater than zero."));
+            } else if (!statusDisplayOrders.add(displayOrder)) {
+                errors.add(error("duplicate_display_order", "statuses", "Duplicate status display order values are not allowed."));
+            }
+
+            if (statusLabel.isBlank()) {
+                errors.add(error("status_label_missing", "statuses", "Status label is required."));
             }
 
             if (!initialStatus.isBlank() && statusValue.equalsIgnoreCase(initialStatus)) {
                 initialStatusExists = true;
             }
-
-            if (statusLabel.isBlank()) {
-                throw new IllegalArgumentException("status label is required.");
-            }
         }
 
         if (!initialStatusExists) {
-            throw new IllegalArgumentException("initial_status must match one of the template statuses.");
+            errors.add(error(
+                    "initial_status_not_found",
+                    "initialStatus",
+                    "Initial status must exist in template statuses."
+            ));
         }
     }
 
-    private void validateFields(List<TemplateFieldEntity> fields, boolean requireAtLeastOneField) {
+    private void validateFields(
+            List<TemplateFieldEntity> fields,
+            boolean requireAtLeastOneField,
+            List<TemplateValidationError> errors
+    ) {
         if (fields.isEmpty()) {
             if (requireAtLeastOneField) {
-                throw new IllegalArgumentException("At least one field is required.");
+                errors.add(error("missing_fields", "fields", "At least one field is required."));
             }
             return;
         }
@@ -145,52 +235,51 @@ public class TemplateDefinitionValidationService {
         Set<Integer> fieldDisplayOrders = new HashSet<>();
 
         for (TemplateFieldEntity field : fields) {
-            String fieldKey = normalizeRequired(field.getFieldKey(), "field key is required.");
-            requireValidFieldKey(fieldKey);
-            String fieldLabel = normalizeRequired(field.getLabel(), "field label is required.");
-            String fieldType = normalizeRequired(field.getFieldType(), "field type is required.").toLowerCase();
-            int displayOrder = requirePositive(field.getDisplayOrder(), "field display_order must be greater than zero.");
+            String fieldKey = normalizeOptional(field.getFieldKey());
+            String fieldLabel = normalizeOptional(field.getLabel());
+            String fieldType = normalizeOptional(field.getFieldType()).toLowerCase();
+            int displayOrder = field.getDisplayOrder();
 
-            if (!normalizedFieldKeys.add(fieldKey.toLowerCase())) {
-                throw new IllegalArgumentException("Duplicate field keys are not allowed.");
+            if (fieldKey.isBlank()) {
+                errors.add(error("field_key_missing", "fields", "Field key is required."));
+            } else {
+                if (!FIELD_KEY_PATTERN.matcher(fieldKey).matches()) {
+                    errors.add(error("field_key_invalid", "fields", "Field key format is invalid."));
+                }
+                if (!normalizedFieldKeys.add(fieldKey.toLowerCase())) {
+                    errors.add(error("duplicate_field_key", "fields", "Duplicate field keys are not allowed."));
+                }
+                if (RESERVED_FIELD_KEYS.contains(fieldKey.toLowerCase())) {
+                    errors.add(error("reserved_field_key", "fields", "Reserved field keys are not allowed."));
+                }
             }
-            if (RESERVED_FIELD_KEYS.contains(fieldKey.toLowerCase())) {
-                throw new IllegalArgumentException("Reserved field keys are not allowed.");
-            }
-            if (!SUPPORTED_FIELD_TYPES.contains(fieldType)) {
-                throw new IllegalArgumentException("Unsupported field type: " + fieldType);
-            }
-            if (!fieldDisplayOrders.add(displayOrder)) {
-                throw new IllegalArgumentException("Duplicate field display_order values are not allowed.");
-            }
+
             if (fieldLabel.isBlank()) {
-                throw new IllegalArgumentException("field label is required.");
+                errors.add(error("field_label_missing", "fields", "Field label is required."));
+            }
+
+            if (fieldType.isBlank()) {
+                errors.add(error("field_type_missing", "fields", "Field type is required."));
+            } else if (!SUPPORTED_FIELD_TYPES.contains(fieldType)) {
+                errors.add(error("unsupported_field_type", "fields", "Unsupported field type: " + fieldType));
+            }
+
+            if (displayOrder <= 0) {
+                errors.add(error("duplicate_display_order", "fields", "Field display order must be greater than zero."));
+            } else if (!fieldDisplayOrders.add(displayOrder)) {
+                errors.add(error("duplicate_display_order", "fields", "Duplicate field display order values are not allowed."));
             }
         }
     }
 
-    private void requireSlugSafeTemplateId(String templateId) {
-        if (!TEMPLATE_ID_PATTERN.matcher(templateId).matches()) {
-            throw new IllegalArgumentException("template_id must be slug-safe: lowercase letters, numbers, and hyphens only.");
+    private void throwIfInvalid(TemplateValidationResult result) {
+        if (!result.valid()) {
+            throw new IllegalArgumentException(result.errors().getFirst().message());
         }
     }
 
-    private void requireValidFieldKey(String fieldKey) {
-        if (!FIELD_KEY_PATTERN.matcher(fieldKey).matches()) {
-            throw new IllegalArgumentException("field key format is invalid.");
-        }
-    }
-
-    private void requireText(String value, String message) {
-        normalizeRequired(value, message);
-    }
-
-    private String normalizeRequired(String value, String message) {
-        if (value == null || value.trim().isEmpty()) {
-            throw new IllegalArgumentException(message);
-        }
-
-        return value.trim();
+    private TemplateValidationError error(String code, String field, String message) {
+        return new TemplateValidationError(code, field, message);
     }
 
     private String normalizeOptional(String value) {
@@ -199,13 +288,5 @@ public class TemplateDefinitionValidationService {
         }
 
         return value.trim();
-    }
-
-    private int requirePositive(int value, String message) {
-        if (value <= 0) {
-            throw new IllegalArgumentException(message);
-        }
-
-        return value;
     }
 }

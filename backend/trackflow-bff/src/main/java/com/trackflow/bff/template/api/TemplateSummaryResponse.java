@@ -7,6 +7,7 @@ public record TemplateSummaryResponse(
         String templateId,
         int templateVersion,
         String name,
-        String description
+        String description,
+        String lifecycleStatus
 ) {
 }

@@ -11,6 +11,8 @@ public interface TemplateDefinitionRepository extends JpaRepository<TemplateDefi
 
     boolean existsByTemplateId(String templateId);
 
+    Optional<TemplateDefinitionEntity> findFirstByTemplateIdOrderByTemplateVersionDesc(String templateId);
+
     Optional<TemplateDefinitionEntity> findFirstByTemplateIdAndLifecycleStatusAndActiveTrueOrderByTemplateVersionDesc(
             String templateId,
             String lifecycleStatus

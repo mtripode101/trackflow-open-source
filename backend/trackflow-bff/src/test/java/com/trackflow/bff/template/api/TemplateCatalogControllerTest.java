@@ -32,13 +32,15 @@ class TemplateCatalogControllerTest {
                                 "job-search",
                                 1,
                                 "Job Search",
-                                "Track job applications through statuses, notes, and timeline events."
+                                "Track job applications through statuses, notes, and timeline events.",
+                                "active"
                         ),
                         new TemplateSummaryResponse(
                                 "project-tracker",
                                 1,
                                 "Project Tracker",
-                                "Track projects through planning, execution, review, and completion."
+                                "Track projects through planning, execution, review, and completion.",
+                                "active"
                         )
                 ));
 
@@ -47,9 +49,31 @@ class TemplateCatalogControllerTest {
                 .andExpect(jsonPath("$[0].templateId").value("job-search"))
                 .andExpect(jsonPath("$[0].templateVersion").value(1))
                 .andExpect(jsonPath("$[0].name").value("Job Search"))
+                .andExpect(jsonPath("$[0].lifecycleStatus").value("active"))
                 .andExpect(jsonPath("$[1].templateId").value("project-tracker"))
                 .andExpect(jsonPath("$[1].templateVersion").value(1))
                 .andExpect(jsonPath("$[1].name").value("Project Tracker"))
                 .andExpect(jsonPath("$[1].id").doesNotExist());
+    }
+
+    @Test
+    void getTemplateReturnsActiveTemplateDetail() throws Exception {
+        given(templateCatalogBffService.getTemplate("job-search"))
+                .willReturn(new TemplateDetailResponse(
+                        "job-search",
+                        "Job Search",
+                        "Track job applications through statuses, notes, and timeline events.",
+                        "active",
+                        List.of(new TemplateFieldResponse("company", "Company", "text", true)),
+                        List.of(new TemplateStatusResponse("saved", "Saved"))
+                ));
+
+        mockMvc.perform(get("/api/v1/templates/job-search"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.templateId").value("job-search"))
+                .andExpect(jsonPath("$.lifecycleStatus").value("active"))
+                .andExpect(jsonPath("$.fields[0].key").value("company"))
+                .andExpect(jsonPath("$.statuses[0].value").value("saved"))
+                .andExpect(jsonPath("$.id").doesNotExist());
     }
 }
