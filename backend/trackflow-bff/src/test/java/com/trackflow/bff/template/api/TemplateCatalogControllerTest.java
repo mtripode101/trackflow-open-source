@@ -64,7 +64,7 @@ class TemplateCatalogControllerTest {
                         "Job Search",
                         "Track job applications through statuses, notes, and timeline events.",
                         "active",
-                        List.of(new TemplateFieldResponse("company", "Company", "text", true)),
+                        List.of(new TemplateFieldResponse("company", "Company", "text", true, List.of())),
                         List.of(new TemplateStatusResponse("saved", "Saved"))
                 ));
 

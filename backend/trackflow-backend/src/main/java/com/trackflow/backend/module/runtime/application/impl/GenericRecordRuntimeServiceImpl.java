@@ -21,6 +21,8 @@ import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordSta
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusRepository;
@@ -47,6 +49,7 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
 
     private final TemplateDefinitionRepository templateDefinitionRepository;
     private final TemplateFieldRepository templateFieldRepository;
+    private final TemplateFieldOptionRepository templateFieldOptionRepository;
     private final TemplateStatusRepository templateStatusRepository;
     private final TemplateDefinitionValidationService templateDefinitionValidationService;
     private final RecordRepository recordRepository;
@@ -58,6 +61,7 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
     public GenericRecordRuntimeServiceImpl(
             TemplateDefinitionRepository templateDefinitionRepository,
             TemplateFieldRepository templateFieldRepository,
+            TemplateFieldOptionRepository templateFieldOptionRepository,
             TemplateStatusRepository templateStatusRepository,
             TemplateDefinitionValidationService templateDefinitionValidationService,
             RecordRepository recordRepository,
@@ -68,6 +72,7 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
     ) {
         this.templateDefinitionRepository = templateDefinitionRepository;
         this.templateFieldRepository = templateFieldRepository;
+        this.templateFieldOptionRepository = templateFieldOptionRepository;
         this.templateStatusRepository = templateStatusRepository;
         this.templateDefinitionValidationService = templateDefinitionValidationService;
         this.recordRepository = recordRepository;
@@ -83,14 +88,16 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplate(templateId);
         List<TemplateFieldEntity> templateFields = templateFieldRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+        Map<String, List<TemplateFieldOptionEntity>> selectOptionsByFieldKey = loadOptionsByFieldKey(templateFields);
         List<TemplateStatusEntity> templateStatuses = templateStatusRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
 
-        validatePersistedTemplate(templateDefinition, templateFields, templateStatuses);
+        validatePersistedTemplate(templateDefinition, templateFields, templateStatuses, flattenOptions(selectOptionsByFieldKey));
 
         Map<String, String> normalizedFieldValues = validateAndNormalizeFieldValues(
                 request == null ? Map.of() : request.fieldValues(),
-                templateFields
+                templateFields,
+                selectOptionsByFieldKey
         );
         String workspaceId = requireNonBlank(request == null ? null : request.workspaceId(), "workspaceId is required.");
         String moduleInstanceId = requireNonBlank(
@@ -196,10 +203,11 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplate(templateId);
         List<TemplateFieldEntity> templateFields = templateFieldRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+        List<TemplateFieldOptionEntity> fieldOptions = loadFieldOptions(templateFields);
         List<TemplateStatusEntity> templateStatuses = templateStatusRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
 
-        validatePersistedTemplate(templateDefinition, templateFields, templateStatuses);
+        validatePersistedTemplate(templateDefinition, templateFields, templateStatuses, fieldOptions);
 
         String resolvedWorkspaceId = requireNonBlank(workspaceId, "workspaceId is required.");
         String resolvedModuleInstanceId = requireNonBlank(moduleInstanceId, "moduleInstanceId is required.");
@@ -260,10 +268,11 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplate(templateId);
         List<TemplateFieldEntity> templateFields = templateFieldRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+        List<TemplateFieldOptionEntity> fieldOptions = loadFieldOptions(templateFields);
         List<TemplateStatusEntity> templateStatuses = templateStatusRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
 
-        validatePersistedTemplate(templateDefinition, templateFields, templateStatuses);
+        validatePersistedTemplate(templateDefinition, templateFields, templateStatuses, fieldOptions);
 
         if (publicId == null || publicId.isBlank()) {
             throw badRequest("runtime_request_invalid", "publicId is required.", "publicId", "publicId is required.");
@@ -335,10 +344,11 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
     private void validatePersistedTemplate(
             TemplateDefinitionEntity templateDefinition,
             List<TemplateFieldEntity> fields,
-            List<TemplateStatusEntity> statuses
+            List<TemplateStatusEntity> statuses,
+            List<TemplateFieldOptionEntity> fieldOptions
     ) {
         try {
-            templateDefinitionValidationService.validate(templateDefinition, fields, statuses);
+            templateDefinitionValidationService.validate(templateDefinition, fields, statuses, fieldOptions);
         } catch (IllegalArgumentException | IllegalStateException exception) {
             throw new RuntimeApiException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
@@ -350,7 +360,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
 
     private Map<String, String> validateAndNormalizeFieldValues(
             Map<String, Object> rawFieldValues,
-            List<TemplateFieldEntity> templateFields
+            List<TemplateFieldEntity> templateFields,
+            Map<String, List<TemplateFieldOptionEntity>> selectOptionsByFieldKey
     ) {
         Map<String, Object> fieldValues = rawFieldValues == null ? Map.of() : rawFieldValues;
         Map<String, TemplateFieldEntity> fieldsByKey = templateFields.stream()
@@ -384,7 +395,11 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 continue;
             }
 
-            normalizedValues.put(field.getFieldKey(), normalizeValue(field, rawValue));
+            normalizedValues.put(field.getFieldKey(), normalizeValue(
+                    field,
+                    rawValue,
+                    selectOptionsByFieldKey.getOrDefault(field.getFieldKey(), List.of())
+            ));
         }
 
         return normalizedValues;
@@ -394,9 +409,14 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         return value == null || (value instanceof String text && text.trim().isEmpty());
     }
 
-    private String normalizeValue(TemplateFieldEntity field, Object rawValue) {
+    private String normalizeValue(
+            TemplateFieldEntity field,
+            Object rawValue,
+            List<TemplateFieldOptionEntity> selectOptions
+    ) {
         return switch (field.getFieldType()) {
-            case "text", "textarea", "select" -> requireStringValue(field, rawValue);
+            case "text", "textarea" -> requireStringValue(field, rawValue);
+            case "select" -> normalizeSelect(field, rawValue, selectOptions);
             case "url" -> normalizeUrl(field, rawValue);
             case "date" -> normalizeDate(field, rawValue);
             case "number" -> normalizeNumber(field, rawValue);
@@ -414,6 +434,36 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         }
 
         return text.trim();
+    }
+
+    private String normalizeSelect(
+            TemplateFieldEntity field,
+            Object rawValue,
+            List<TemplateFieldOptionEntity> selectOptions
+    ) {
+        String text = requireStringValue(field, rawValue);
+        if (selectOptions.isEmpty()) {
+            throw new RuntimeApiException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "runtime_template_metadata_invalid",
+                    "Persisted template metadata is invalid for runtime use."
+            );
+        }
+
+        boolean allowedValue = selectOptions.stream()
+                .map(TemplateFieldOptionEntity::getOptionValue)
+                .anyMatch(optionValue -> optionValue.equals(text));
+
+        if (!allowedValue) {
+            throw badRequest(
+                    "invalid_select_option",
+                    "Runtime record validation failed.",
+                    field.getFieldKey(),
+                    "Selected value is not allowed."
+            );
+        }
+
+        return text;
     }
 
     private String normalizeUrl(TemplateFieldEntity field, Object rawValue) {
@@ -488,5 +538,38 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         }
 
         return value.trim();
+    }
+
+    private List<TemplateFieldOptionEntity> loadFieldOptions(List<TemplateFieldEntity> templateFields) {
+        if (templateFields.isEmpty()) {
+            return List.of();
+        }
+
+        return templateFieldOptionRepository.findByTemplateFieldIdInOrderByDisplayOrderAsc(
+                templateFields.stream().map(TemplateFieldEntity::getId).toList()
+        );
+    }
+
+    private Map<String, List<TemplateFieldOptionEntity>> loadOptionsByFieldKey(List<TemplateFieldEntity> templateFields) {
+        Map<String, List<TemplateFieldOptionEntity>> optionsByFieldKey = new LinkedHashMap<>();
+        Map<String, String> fieldKeyById = templateFields.stream()
+                .collect(Collectors.toMap(TemplateFieldEntity::getId, TemplateFieldEntity::getFieldKey));
+
+        for (TemplateFieldOptionEntity option : loadFieldOptions(templateFields)) {
+            String fieldKey = fieldKeyById.get(option.getTemplateFieldId());
+            if (fieldKey == null) {
+                continue;
+            }
+
+            optionsByFieldKey.computeIfAbsent(fieldKey, ignored -> new java.util.ArrayList<>()).add(option);
+        }
+
+        return optionsByFieldKey;
+    }
+
+    private List<TemplateFieldOptionEntity> flattenOptions(Map<String, List<TemplateFieldOptionEntity>> optionsByFieldKey) {
+        return optionsByFieldKey.values().stream()
+                .flatMap(List::stream)
+                .toList();
     }
 }

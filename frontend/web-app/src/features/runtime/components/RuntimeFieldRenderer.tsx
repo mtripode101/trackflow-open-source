@@ -23,6 +23,7 @@ export function RuntimeFieldRenderer({
   onChange,
 }: RuntimeFieldRendererProps) {
   const labelText = `${field.label}${field.required ? " *" : ""}`;
+  const selectOptions = field.options ?? [];
   const commonProps = {
     id: `runtime-field-${field.key}`,
     name: field.key,
@@ -48,10 +49,17 @@ export function RuntimeFieldRenderer({
       {field.type === "select" ? (
         <select
           {...commonProps}
-          disabled
+          disabled={selectOptions.length === 0}
           onChange={(event) => onChange(field.key, event.target.value)}
         >
-          <option value="">Select options are not configured yet</option>
+          <option value="">
+            {selectOptions.length === 0 ? "Select options are not configured yet" : "Select an option"}
+          </option>
+          {selectOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
         </select>
       ) : null}
 
@@ -83,7 +91,9 @@ export function RuntimeFieldRenderer({
 
       {field.type === "select" ? (
         <span style={{ color: "#64748b", fontSize: "0.86rem" }}>
-          Select fields need option metadata before they can be submitted from this foundation UI.
+          {selectOptions.length === 0
+            ? "Select fields need option metadata before they can be submitted from this runtime UI."
+            : "Choose one of the configured template options."}
         </span>
       ) : null}
 

@@ -41,7 +41,7 @@ export function RuntimeRecordTable({ templateId, records, fields }: RuntimeRecor
               <td style={bodyCellStyle}>{formatCreatedAt(record.createdAt)}</td>
               {previewFields.map((field) => (
                 <td key={`${record.publicId}-${field.key}`} style={bodyCellStyle}>
-                  {record.fieldValues[field.key] ?? "--"}
+                  {formatFieldValue(field, record.fieldValues[field.key])}
                 </td>
               ))}
             </tr>
@@ -79,4 +79,16 @@ function formatCreatedAt(value: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function formatFieldValue(field: TemplateFieldPreview, value: string | undefined) {
+  if (value === undefined) {
+    return "--";
+  }
+
+  if (field.type === "select") {
+    return (field.options ?? []).find((option) => option.value === value)?.label ?? value;
+  }
+
+  return value;
 }

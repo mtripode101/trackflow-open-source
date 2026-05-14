@@ -5,6 +5,7 @@ public record BackendTemplateDraftFieldResponse(
         String label,
         String fieldType,
         boolean required,
-        int displayOrder
+        int displayOrder,
+        java.util.List<BackendTemplateDraftFieldOptionResponse> options
 ) {
 }

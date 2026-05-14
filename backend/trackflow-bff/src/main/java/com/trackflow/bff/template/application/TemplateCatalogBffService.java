@@ -69,7 +69,15 @@ public class TemplateCatalogBffService {
                                 field.key(),
                                 field.label(),
                                 field.type(),
-                                field.required()
+                                field.required(),
+                                field.options() == null
+                                        ? List.of()
+                                        : field.options().stream()
+                                                .map(option -> new com.trackflow.bff.template.api.TemplateFieldOptionResponse(
+                                                        option.value(),
+                                                        option.label()
+                                                ))
+                                                .toList()
                         ))
                         .toList(),
                 backendTemplate.statuses().stream()

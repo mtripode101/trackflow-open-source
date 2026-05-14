@@ -65,6 +65,7 @@ describe("templates-api", () => {
               label: "Company",
               type: "text",
               required: true,
+              options: [],
             },
           ],
           statuses: [
@@ -93,5 +94,44 @@ describe("templates-api", () => {
     );
     expect(template.lifecycleStatus).toBe("active");
     expect(template.fields[0].key).toBe("company");
+  });
+
+  test("loads select options from template detail", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          templateId: "travel-planner",
+          name: "Travel Planner",
+          description: "Plan trips.",
+          lifecycleStatus: "active",
+          fields: [
+            {
+              key: "phase",
+              label: "Phase",
+              type: "select",
+              required: true,
+              options: [
+                { value: "planning", label: "Planning" },
+                { value: "booked", label: "Booked" },
+              ],
+            },
+          ],
+          statuses: [{ value: "planning", label: "Planning" }],
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+          },
+        },
+      ),
+    );
+
+    const template = await fetchTemplateDetail("travel-planner");
+
+    expect(template.fields[0].options).toEqual([
+      { value: "planning", label: "Planning" },
+      { value: "booked", label: "Booked" },
+    ]);
   });
 });

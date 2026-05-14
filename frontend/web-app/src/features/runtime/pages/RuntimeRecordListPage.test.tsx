@@ -61,6 +61,7 @@ describe("RuntimeRecordListPage", () => {
           fieldValues: {
             destination: "Buenos Aires",
             owner: "Martin",
+            phase: "planning",
           },
         },
       ],
@@ -74,6 +75,7 @@ describe("RuntimeRecordListPage", () => {
       "/app/runtime/templates/travel-planner/records/REC-200",
     );
     expect(screen.getByText("Buenos Aires")).toBeInTheDocument();
+    expect(screen.getByText("Planning")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create record" })).toHaveAttribute(
       "href",
       "/app/runtime/templates/travel-planner/create",
@@ -119,8 +121,17 @@ function activeTemplate() {
     lifecycleStatus: "active" as const,
     fields: [
       { key: "destination", label: "Destination", type: "text", required: true },
+      {
+        key: "phase",
+        label: "Phase",
+        type: "select",
+        required: true,
+        options: [
+          { value: "planning", label: "Planning" },
+          { value: "booked", label: "Booked" },
+        ],
+      },
       { key: "owner", label: "Owner", type: "text", required: false },
-      { key: "notes", label: "Notes", type: "textarea", required: false },
     ],
     statuses: [{ value: "planning", label: "Planning" }],
   };

@@ -3,6 +3,7 @@ package com.trackflow.backend.module.runtime.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,6 +18,7 @@ import com.trackflow.backend.module.runtime.api.TemplateDraftStatusResponse;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusRepository;
@@ -44,6 +46,9 @@ class TemplateDraftServiceTest {
     private TemplateFieldRepository templateFieldRepository;
 
     @Mock
+    private TemplateFieldOptionRepository templateFieldOptionRepository;
+
+    @Mock
     private TemplateStatusRepository templateStatusRepository;
 
     @Captor
@@ -62,6 +67,7 @@ class TemplateDraftServiceTest {
         templateDraftService = new TemplateDraftService(
                 templateDefinitionRepository,
                 templateFieldRepository,
+                templateFieldOptionRepository,
                 templateStatusRepository,
                 new TemplateDefinitionValidationService()
         );
@@ -70,6 +76,10 @@ class TemplateDraftServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(templateFieldRepository.saveAll(any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(templateFieldOptionRepository.saveAll(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(templateFieldOptionRepository.findByTemplateFieldIdInOrderByDisplayOrderAsc(anyList()))
+                .thenReturn(List.of());
         lenient().when(templateStatusRepository.saveAll(any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -141,7 +151,7 @@ class TemplateDraftServiceTest {
                 "",
                 "reading",
                 "",
-                List.of(new CreateTemplateDraftFieldRequest("status", "Status", "text", true, 1)),
+                List.of(new CreateTemplateDraftFieldRequest("status", "Status", "text", true, 1, List.of())),
                 List.of()
         )))
                 .isInstanceOf(ResponseStatusException.class)
@@ -158,7 +168,7 @@ class TemplateDraftServiceTest {
                 "",
                 "reading",
                 "",
-                List.of(new CreateTemplateDraftFieldRequest("title", "Title", "formula", true, 1)),
+                List.of(new CreateTemplateDraftFieldRequest("title", "Title", "formula", true, 1, List.of())),
                 List.of()
         )))
                 .isInstanceOf(ResponseStatusException.class)
@@ -176,8 +186,8 @@ class TemplateDraftServiceTest {
                 "reading",
                 "",
                 List.of(
-                        new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1),
-                        new CreateTemplateDraftFieldRequest("title", "Title Again", "text", false, 2)
+                        new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1, List.of()),
+                        new CreateTemplateDraftFieldRequest("title", "Title Again", "text", false, 2, List.of())
                 ),
                 List.of()
         )))
@@ -260,7 +270,7 @@ class TemplateDraftServiceTest {
                         "Updated description.",
                         "reading",
                         "planned",
-                        List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1)),
+                        List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1, List.of())),
                         List.of(new CreateTemplateDraftStatusRequest("planned", "Planned", 1))
                 )
         );
@@ -298,7 +308,7 @@ class TemplateDraftServiceTest {
                         "Updated description.",
                         "reading",
                         "planned",
-                        List.of(new CreateTemplateDraftFieldRequest("title", "Updated Title", "text", true, 1)),
+                        List.of(new CreateTemplateDraftFieldRequest("title", "Updated Title", "text", true, 1, List.of())),
                         List.of(new CreateTemplateDraftStatusRequest("planned", "Planned", 1))
                 )
         );
@@ -328,7 +338,7 @@ class TemplateDraftServiceTest {
                         "Updated description.",
                         "reading",
                         "planned",
-                        List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1)),
+                        List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1, List.of())),
                         List.of(new CreateTemplateDraftStatusRequest("planned", "Ready", 1))
                 )
         );
@@ -358,7 +368,7 @@ class TemplateDraftServiceTest {
                         "Updated description.",
                         "reading",
                         "planned",
-                        List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1)),
+                        List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1, List.of())),
                         List.of(new CreateTemplateDraftStatusRequest("planned", "Planned", 1))
                 )
         );
@@ -386,7 +396,7 @@ class TemplateDraftServiceTest {
                         "Updated description.",
                         "reading",
                         "planned",
-                        List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1)),
+                        List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1, List.of())),
                         List.of(new CreateTemplateDraftStatusRequest("planned", "Planned", 1))
                 )
         );
@@ -413,8 +423,8 @@ class TemplateDraftServiceTest {
                 "reading",
                 "planned",
                 List.of(
-                        new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1),
-                        new CreateTemplateDraftFieldRequest("title", "Title Again", "text", false, 2)
+                        new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1, List.of()),
+                        new CreateTemplateDraftFieldRequest("title", "Title Again", "text", false, 2, List.of())
                 ),
                 List.of(new CreateTemplateDraftStatusRequest("planned", "Planned", 1))
         )))
@@ -436,7 +446,7 @@ class TemplateDraftServiceTest {
                 "",
                 "reading",
                 "planned",
-                List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1)),
+                List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1, List.of())),
                 List.of(
                         new CreateTemplateDraftStatusRequest("planned", "Planned", 1),
                         new CreateTemplateDraftStatusRequest("planned", "Planned Again", 2)
@@ -501,7 +511,7 @@ class TemplateDraftServiceTest {
                 "",
                 "project",
                 "planned",
-                List.of(new CreateTemplateDraftFieldRequest("name", "Name", "text", true, 1)),
+                List.of(new CreateTemplateDraftFieldRequest("name", "Name", "text", true, 1, List.of())),
                 List.of(new CreateTemplateDraftStatusRequest("planned", "Planned", 1))
         )))
                 .isInstanceOf(ResponseStatusException.class)
@@ -536,7 +546,7 @@ class TemplateDraftServiceTest {
                 "",
                 "application",
                 "saved",
-                List.of(new CreateTemplateDraftFieldRequest("company", "Company", "text", true, 1)),
+                List.of(new CreateTemplateDraftFieldRequest("company", "Company", "text", true, 1, List.of())),
                 List.of(new CreateTemplateDraftStatusRequest("saved", "Saved", 1))
         )))
                 .isInstanceOf(ResponseStatusException.class)
@@ -571,8 +581,8 @@ class TemplateDraftServiceTest {
                 "reading",
                 "planned",
                 List.of(
-                        new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1),
-                        new CreateTemplateDraftFieldRequest("url", "URL", "url", false, 2)
+                        new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1, List.of()),
+                        new CreateTemplateDraftFieldRequest("url", "URL", "url", false, 2, List.of())
                 ),
                 List.of(
                         new CreateTemplateDraftStatusRequest("planned", "Planned", 1),

@@ -54,7 +54,10 @@ public class TemplateMetadataController {
                                 field.key(),
                                 field.label(),
                                 field.type(),
-                                field.required()
+                                field.required(),
+                                field.options().stream()
+                                        .map(option -> new TemplateFieldOptionResponse(option.value(), option.label()))
+                                        .toList()
                         ))
                         .toList(),
                 template.statuses().stream()

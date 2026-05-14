@@ -3,9 +3,11 @@ package com.trackflow.bff.template.application;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.trackflow.bff.template.api.CreateTemplateDraftFieldRequest;
+import com.trackflow.bff.template.api.CreateTemplateDraftFieldOptionRequest;
 import com.trackflow.bff.template.api.CreateTemplateDraftRequest;
 import com.trackflow.bff.template.api.CreateTemplateDraftStatusRequest;
 import com.trackflow.bff.template.api.TemplateDraftFieldResponse;
+import com.trackflow.bff.template.api.TemplateDraftFieldOptionResponse;
 import com.trackflow.bff.template.api.TemplateDraftResponse;
 import com.trackflow.bff.template.api.TemplateDraftStatusResponse;
 import com.trackflow.bff.template.api.TemplatePublicationResponse;
@@ -129,7 +131,20 @@ public class TemplateAdminBffService {
                 field.label(),
                 field.fieldType(),
                 field.required(),
-                field.displayOrder()
+                field.displayOrder(),
+                field.options() == null
+                        ? List.of()
+                        : field.options().stream()
+                                .map(this::toBackendFieldOptionRequest)
+                                .toList()
+        );
+    }
+
+    private BackendCreateTemplateDraftFieldOptionRequest toBackendFieldOptionRequest(CreateTemplateDraftFieldOptionRequest option) {
+        return new BackendCreateTemplateDraftFieldOptionRequest(
+                option.value(),
+                option.label(),
+                option.displayOrder()
         );
     }
 
@@ -179,7 +194,16 @@ public class TemplateAdminBffService {
                                 field.label(),
                                 field.fieldType(),
                                 field.required(),
-                                field.displayOrder()
+                                field.displayOrder(),
+                                field.options() == null
+                                        ? List.of()
+                                        : field.options().stream()
+                                                .map(option -> new TemplateDraftFieldOptionResponse(
+                                                        option.value(),
+                                                        option.label(),
+                                                        option.displayOrder()
+                                                ))
+                                                .toList()
                         ))
                         .toList(),
                 backendResponse.statuses().stream()

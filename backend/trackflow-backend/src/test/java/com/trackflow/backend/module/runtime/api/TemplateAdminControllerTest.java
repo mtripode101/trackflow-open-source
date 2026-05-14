@@ -40,7 +40,7 @@ class TemplateAdminControllerTest {
                         "Keep track of books to read.",
                         "reading",
                         "planned",
-                        List.of(new TemplateDraftFieldResponse("title", "Title", "text", true, 1)),
+                        List.of(new TemplateDraftFieldResponse("title", "Title", "text", true, 1, List.of())),
                         List.of(new TemplateDraftStatusResponse("planned", "Planned", 1))
                 ));
 
@@ -131,7 +131,7 @@ class TemplateAdminControllerTest {
                         "Keep track of books to read.",
                         "reading",
                         "planned",
-                        List.of(new TemplateDraftFieldResponse("title", "Title", "text", true, 1)),
+                        List.of(new TemplateDraftFieldResponse("title", "Title", "text", true, 1, List.of())),
                         List.of(new TemplateDraftStatusResponse("planned", "Planned", 1))
                 ));
 
@@ -205,7 +205,7 @@ class TemplateAdminControllerTest {
                                 "Keep track of books to read.",
                                 "reading",
                                 "planned",
-                                List.of(new TemplateDraftFieldResponse("title", "Title", "text", true, 1)),
+                                List.of(new TemplateDraftFieldResponse("title", "Title", "text", true, 1, List.of())),
                                 List.of(new TemplateDraftStatusResponse("planned", "Planned", 1))
                         )
                 ));

@@ -285,4 +285,37 @@ class RuntimeTemplateBffServiceTest {
 
         server.verify();
     }
+
+    @Test
+    void invalidSelectOptionPreservesStructuredFieldError() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records"))
+                .andRespond(withBadRequest()
+                        .body("""
+                                {
+                                  "code": "invalid_select_option",
+                                  "message": "Runtime record validation failed.",
+                                  "fieldErrors": [
+                                    {"field": "category", "message": "Selected value is not allowed."}
+                                  ]
+                                }
+                                """)
+                        .contentType(MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> runtimeTemplateBffService.createRecord(
+                "travel-planner",
+                new CreateRuntimeRecordRequest(Map.of("category", "invalid"))
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> {
+                    RuntimeApiException exception = (RuntimeApiException) error;
+                    assertThat(exception.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.code()).isEqualTo("invalid_select_option");
+                    assertThat(exception.fieldErrors()).singleElement().satisfies(fieldError -> {
+                        assertThat(fieldError.field()).isEqualTo("category");
+                        assertThat(fieldError.message()).isEqualTo("Selected value is not allowed.");
+                    });
+                });
+
+        server.verify();
+    }
 }

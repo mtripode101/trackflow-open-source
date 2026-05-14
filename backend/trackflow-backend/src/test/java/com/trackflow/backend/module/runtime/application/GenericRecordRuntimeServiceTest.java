@@ -24,6 +24,8 @@ import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordSta
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusRepository;
@@ -52,6 +54,9 @@ class GenericRecordRuntimeServiceTest {
 
     @Mock
     private TemplateFieldRepository templateFieldRepository;
+
+    @Mock
+    private TemplateFieldOptionRepository templateFieldOptionRepository;
 
     @Mock
     private TemplateStatusRepository templateStatusRepository;
@@ -93,6 +98,7 @@ class GenericRecordRuntimeServiceTest {
         genericRecordRuntimeService = new GenericRecordRuntimeServiceImpl(
                 templateDefinitionRepository,
                 templateFieldRepository,
+                templateFieldOptionRepository,
                 templateStatusRepository,
                 new TemplateDefinitionValidationService(),
                 recordRepository,
@@ -224,6 +230,25 @@ class GenericRecordRuntimeServiceTest {
     }
 
     @Test
+    void requiredSelectFieldIsEnforced() {
+        stubActiveTemplate(true);
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.createRecord(
+                "travel-planner",
+                new CreateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Runtime record is missing required fields.");
+
+        verify(recordRepository, never()).save(any(RecordEntity.class));
+    }
+
+    @Test
     void unsupportedFieldIsRejected() {
         stubActiveTemplate();
 
@@ -257,6 +282,33 @@ class GenericRecordRuntimeServiceTest {
         ))
                 .isInstanceOf(RuntimeApiException.class)
                 .hasMessageContaining("Runtime record contains invalid field values.");
+
+        verify(recordRepository, never()).save(any(RecordEntity.class));
+    }
+
+    @Test
+    void invalidSelectOptionIsRejectedWithStructuredFieldError() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.createRecord(
+                "travel-planner",
+                new CreateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan", "category", "invalid-choice")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> {
+                    RuntimeApiException exception = (RuntimeApiException) error;
+                    assertThat(exception.code()).isEqualTo("invalid_select_option");
+                    assertThat(exception.fieldErrors()).singleElement()
+                            .satisfies(fieldError -> {
+                                assertThat(fieldError.field()).isEqualTo("category");
+                                assertThat(fieldError.message()).isEqualTo("Selected value is not allowed.");
+                            });
+                });
 
         verify(recordRepository, never()).save(any(RecordEntity.class));
     }
@@ -321,6 +373,7 @@ class GenericRecordRuntimeServiceTest {
         when(recordFieldValueRepository.findByRecordIdIn(List.of("record-new", "record-old")))
                 .thenReturn(List.of(
                         new RecordFieldValueEntity("field-1", "record-new", "name", "Trip to Japan", OffsetDateTime.parse("2026-05-13T11:00:00Z")),
+                        new RecordFieldValueEntity("field-1b", "record-new", "category", "business", OffsetDateTime.parse("2026-05-13T11:00:00Z")),
                         new RecordFieldValueEntity("field-2", "record-old", "name", "Trip to Chile", OffsetDateTime.parse("2026-05-13T09:00:00Z"))
                 ));
         when(recordStatusRepository.findByRecordIdInOrderByChangedAtDesc(List.of("record-new", "record-old")))
@@ -339,7 +392,9 @@ class GenericRecordRuntimeServiceTest {
                 .extracting(GenericRuntimeRecordSummaryResponse::publicId)
                 .containsExactly("REC-200", "REC-100");
         assertThat(response.getFirst().status()).isEqualTo("booked");
-        assertThat(response.getFirst().fieldValues()).containsEntry("name", "Trip to Japan");
+        assertThat(response.getFirst().fieldValues())
+                .containsEntry("name", "Trip to Japan")
+                .containsEntry("category", "business");
     }
 
     @Test
@@ -397,6 +452,7 @@ class GenericRecordRuntimeServiceTest {
         when(recordFieldValueRepository.findByRecordIdIn(List.of("record-new")))
                 .thenReturn(List.of(
                         new RecordFieldValueEntity("field-1", "record-new", "name", "Trip to Japan", OffsetDateTime.parse("2026-05-13T11:00:00Z")),
+                        new RecordFieldValueEntity("field-1b", "record-new", "category", "personal", OffsetDateTime.parse("2026-05-13T11:00:00Z")),
                         new RecordFieldValueEntity("field-2", "record-new", "owner", "Martin", OffsetDateTime.parse("2026-05-13T11:00:00Z"))
                 ));
         when(recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc("record-new"))
@@ -414,7 +470,10 @@ class GenericRecordRuntimeServiceTest {
         assertThat(response.publicId()).isEqualTo("REC-200");
         assertThat(response.templateId()).isEqualTo("travel-planner");
         assertThat(response.status()).isEqualTo("booked");
-        assertThat(response.fieldValues()).containsEntry("name", "Trip to Japan").containsEntry("owner", "Martin");
+        assertThat(response.fieldValues())
+                .containsEntry("name", "Trip to Japan")
+                .containsEntry("owner", "Martin")
+                .containsEntry("category", "personal");
     }
 
     @Test
@@ -488,18 +547,37 @@ class GenericRecordRuntimeServiceTest {
     }
 
     private void stubActiveTemplate() {
+        stubActiveTemplate(false);
+    }
+
+    private void stubActiveTemplate(boolean requiredCategory) {
         when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
                 .thenReturn(Optional.of(templateDefinition("travel-planner", "active", true)));
+        List<TemplateFieldEntity> fields = List.of(
+                new TemplateFieldEntity("field-name", "tpl-travel-planner-v1", "name", "Name", "text", true, 1),
+                new TemplateFieldEntity("field-owner", "tpl-travel-planner-v1", "owner", "Owner", "text", false, 2),
+                new TemplateFieldEntity("field-notes", "tpl-travel-planner-v1", "notes", "Notes", "textarea", false, 3),
+                new TemplateFieldEntity("field-start-date", "tpl-travel-planner-v1", "startDate", "Start Date", "date", false, 4),
+                new TemplateFieldEntity("field-budget", "tpl-travel-planner-v1", "budget", "Budget", "number", false, 5),
+                new TemplateFieldEntity("field-link", "tpl-travel-planner-v1", "link", "Link", "url", false, 6),
+                new TemplateFieldEntity("field-category", "tpl-travel-planner-v1", "category", "Category", "select", requiredCategory, 7)
+        );
         when(templateFieldRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc("tpl-travel-planner-v1"))
-                .thenReturn(List.of(
-                        new TemplateFieldEntity("field-name", "tpl-travel-planner-v1", "name", "Name", "text", true, 1),
-                        new TemplateFieldEntity("field-owner", "tpl-travel-planner-v1", "owner", "Owner", "text", false, 2),
-                        new TemplateFieldEntity("field-notes", "tpl-travel-planner-v1", "notes", "Notes", "textarea", false, 3),
-                        new TemplateFieldEntity("field-start-date", "tpl-travel-planner-v1", "startDate", "Start Date", "date", false, 4),
-                        new TemplateFieldEntity("field-budget", "tpl-travel-planner-v1", "budget", "Budget", "number", false, 5),
-                        new TemplateFieldEntity("field-link", "tpl-travel-planner-v1", "link", "Link", "url", false, 6),
-                        new TemplateFieldEntity("field-category", "tpl-travel-planner-v1", "category", "Category", "select", false, 7)
-                ));
+                .thenReturn(fields);
+        when(templateFieldOptionRepository.findByTemplateFieldIdInOrderByDisplayOrderAsc(
+                List.of(
+                        "field-name",
+                        "field-owner",
+                        "field-notes",
+                        "field-start-date",
+                        "field-budget",
+                        "field-link",
+                        "field-category"
+                )
+        )).thenReturn(List.of(
+                new TemplateFieldOptionEntity("field-category-option-personal", "field-category", "personal", "Personal", 1),
+                new TemplateFieldOptionEntity("field-category-option-business", "field-category", "business", "Business", 2)
+        ));
         when(templateStatusRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc("tpl-travel-planner-v1"))
                 .thenReturn(List.of(
                         new TemplateStatusEntity("status-planned", "tpl-travel-planner-v1", "planned", "Planned", 1),

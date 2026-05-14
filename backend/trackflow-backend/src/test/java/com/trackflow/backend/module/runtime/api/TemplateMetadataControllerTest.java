@@ -64,7 +64,7 @@ class TemplateMetadataControllerTest {
                         1,
                         "Job Search",
                         "Track job applications through statuses, notes, and timeline events.",
-                        List.of(new TemplateFieldMetadata("company", "Company", "text", true)),
+                        List.of(new TemplateFieldMetadata("company", "Company", "text", true, List.of())),
                         List.of(new TemplateStatusMetadata("saved", "Saved"))
                 ));
 
@@ -79,15 +79,15 @@ class TemplateMetadataControllerTest {
     void getTemplateReturnsProjectTrackerMetadata() throws Exception {
         given(templateMetadataService.getTemplate("project-tracker"))
                 .willReturn(new TemplateMetadata(
-                        "project-tracker",
-                        1,
-                        "Project Tracker",
-                        "Track projects through planning, execution, review, and completion.",
-                        List.of(
-                                new TemplateFieldMetadata("name", "Project Name", "text", true),
-                                new TemplateFieldMetadata("owner", "Owner", "text", false),
-                                new TemplateFieldMetadata("dueDate", "Due Date", "date", false),
-                                new TemplateFieldMetadata("notes", "Notes", "textarea", false)
+                                "project-tracker",
+                                1,
+                                "Project Tracker",
+                                "Track projects through planning, execution, review, and completion.",
+                                List.of(
+                                new TemplateFieldMetadata("name", "Project Name", "text", true, List.of()),
+                                new TemplateFieldMetadata("owner", "Owner", "text", false, List.of()),
+                                new TemplateFieldMetadata("dueDate", "Due Date", "date", false, List.of()),
+                                new TemplateFieldMetadata("notes", "Notes", "textarea", false, List.of())
                         ),
                         List.of(
                                 new TemplateStatusMetadata("planned", "Planned"),
@@ -102,5 +102,33 @@ class TemplateMetadataControllerTest {
                 .andExpect(jsonPath("$.templateId").value("project-tracker"))
                 .andExpect(jsonPath("$.fields[0].key").value("name"))
                 .andExpect(jsonPath("$.statuses[0].value").value("planned"));
+    }
+
+    @Test
+    void getTemplateReturnsSelectOptionsWhenPresent() throws Exception {
+        given(templateMetadataService.getTemplate("travel-planner"))
+                .willReturn(new TemplateMetadata(
+                        "travel-planner",
+                        1,
+                        "Travel Planner",
+                        "Plan trips with a select field.",
+                        List.of(new TemplateFieldMetadata(
+                                "phase",
+                                "Phase",
+                                "select",
+                                true,
+                                List.of(
+                                        new com.trackflow.backend.module.runtime.application.TemplateFieldOptionMetadata("planning", "Planning"),
+                                        new com.trackflow.backend.module.runtime.application.TemplateFieldOptionMetadata("booked", "Booked")
+                                )
+                        )),
+                        List.of(new TemplateStatusMetadata("planning", "Planning"))
+                ));
+
+        mockMvc.perform(get("/api/v1/internal/templates/travel-planner"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fields[0].type").value("select"))
+                .andExpect(jsonPath("$.fields[0].options[0].value").value("planning"))
+                .andExpect(jsonPath("$.fields[0].options[0].label").value("Planning"));
     }
 }

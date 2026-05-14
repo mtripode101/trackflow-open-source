@@ -57,7 +57,11 @@ export function RuntimeRecordDetailPage() {
             .map((field) => ({
               key: field.key,
               label: field.label,
-              value: recordQuery.data.fieldValues[field.key],
+              value:
+                field.type === "select"
+                  ? (field.options ?? []).find((option) => option.value === recordQuery.data.fieldValues[field.key])?.label ??
+                    recordQuery.data.fieldValues[field.key]
+                  : recordQuery.data.fieldValues[field.key],
             })),
           ...Object.entries(recordQuery.data.fieldValues)
             .filter(([key]) => !templateQuery.data.fields.some((field) => field.key === key))
