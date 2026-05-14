@@ -64,6 +64,41 @@ public class RuntimeTemplateBffService {
         }
     }
 
+    public RuntimeRecordResponse getRecord(String templateId, String publicId) {
+        try {
+            ResponseEntity<BackendRuntimeRecordDetailResponse> response = restClient.get()
+                    .uri("/api/v1/internal/runtime/templates/{templateId}/records/{publicId}", templateId, publicId)
+                    .retrieve()
+                    .toEntity(BackendRuntimeRecordDetailResponse.class);
+
+            BackendRuntimeRecordDetailResponse body = response.getBody();
+            if (body == null) {
+                throw new IllegalStateException("Backend returned an empty runtime record detail response.");
+            }
+
+            return toRuntimeRecordResponse(body);
+        } catch (HttpClientErrorException.NotFound exception) {
+            String responseBody = exception.getResponseBodyAsString();
+            if (responseBody.contains("Runtime record not found")) {
+                throw new RuntimeApiException(HttpStatus.NOT_FOUND, "runtime_record_not_found", "Runtime record not found.");
+            }
+
+            throw new RuntimeApiException(HttpStatus.NOT_FOUND, "template_not_found", "Template not found.");
+        } catch (HttpClientErrorException.BadRequest exception) {
+            throw new RuntimeApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "validation_error",
+                    "Runtime record request failed validation."
+            );
+        } catch (HttpClientErrorException.Conflict exception) {
+            throw new RuntimeApiException(
+                    HttpStatus.CONFLICT,
+                    "template_not_runtime_usable",
+                    "Template is not runtime-usable in its current lifecycle state."
+            );
+        }
+    }
+
     public RuntimeRecordResponse createRecord(String templateId, CreateRuntimeRecordRequest request) {
         try {
             ResponseEntity<BackendRuntimeRecordResponse> response = restClient.post()
@@ -96,6 +131,18 @@ public class RuntimeTemplateBffService {
     }
 
     private RuntimeRecordResponse toRuntimeRecordResponse(BackendRuntimeRecordSummaryResponse backendResponse) {
+        return new RuntimeRecordResponse(
+                backendResponse.publicId(),
+                backendResponse.templateId(),
+                backendResponse.templateVersion(),
+                backendResponse.recordType(),
+                backendResponse.status(),
+                backendResponse.createdAt(),
+                backendResponse.fieldValues()
+        );
+    }
+
+    private RuntimeRecordResponse toRuntimeRecordResponse(BackendRuntimeRecordDetailResponse backendResponse) {
         return new RuntimeRecordResponse(
                 backendResponse.publicId(),
                 backendResponse.templateId(),

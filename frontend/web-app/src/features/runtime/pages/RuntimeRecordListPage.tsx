@@ -110,7 +110,11 @@ export function RuntimeRecordListPage() {
                   Newest records first with a minimal field preview.
                 </span>
               </div>
-              <RuntimeRecordTable records={recordsQuery.data.records} fields={templateQuery.data.fields} />
+              <RuntimeRecordTable
+                templateId={templateQuery.data.templateId}
+                records={recordsQuery.data.records}
+                fields={templateQuery.data.fields}
+              />
             </section>
           ) : null}
         </div>

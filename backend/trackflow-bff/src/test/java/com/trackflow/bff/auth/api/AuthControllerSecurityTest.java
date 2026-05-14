@@ -147,6 +147,14 @@ class AuthControllerSecurityTest {
     }
 
     @Test
+    void protectedRuntimeDetailEndpointRejectsUnauthenticatedRequest() throws Exception {
+        mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records/REC-123"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(runtimeTemplateBffService);
+    }
+
+    @Test
     void templateAdminPreflightRequestIsAllowedForDraftUpdate() throws Exception {
         mockMvc.perform(options("/api/v1/template-admin/templates/travel-planner/draft")
                         .header("Origin", "http://localhost:5173")
@@ -232,6 +240,27 @@ class AuthControllerSecurityTest {
                 .andExpect(jsonPath("$.records[0].publicId").value("REC-123"));
 
         verify(runtimeTemplateBffService).listRecords("travel-planner");
+    }
+
+    @Test
+    void protectedRuntimeDetailEndpointWithTokenReachesController() throws Exception {
+        given(runtimeTemplateBffService.getRecord("travel-planner", "REC-123"))
+                .willReturn(new RuntimeRecordResponse(
+                        "REC-123",
+                        "travel-planner",
+                        1,
+                        "travel-plan",
+                        "planned",
+                        OffsetDateTime.parse("2026-05-13T10:15:30Z"),
+                        Map.of("name", "Trip to Japan")
+                ));
+
+        mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records/REC-123")
+                        .with(jwt().jwt(jwt -> jwt.subject("user-001"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicId").value("REC-123"));
+
+        verify(runtimeTemplateBffService).getRecord("travel-planner", "REC-123");
     }
 
     @Test

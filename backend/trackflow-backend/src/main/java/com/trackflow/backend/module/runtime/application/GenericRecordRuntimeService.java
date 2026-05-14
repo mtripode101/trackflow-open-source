@@ -10,4 +10,6 @@ public interface GenericRecordRuntimeService {
     GenericRuntimeRecordResponse createRecord(String templateId, CreateGenericRuntimeRecordRequest request);
 
     List<GenericRuntimeRecordSummaryResponse> listRecords(String templateId);
+
+    GenericRuntimeRecordSummaryResponse getRecord(String templateId, String publicId);
 }

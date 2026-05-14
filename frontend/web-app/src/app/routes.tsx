@@ -5,6 +5,7 @@ import { LoginPage } from "../features/auth/pages/LoginPage";
 import { RegisterPage } from "../features/auth/pages/RegisterPage";
 import { JobSearchPage } from "../features/job-search/pages/JobSearchPage";
 import { RuntimeFormPage } from "../features/runtime/pages/RuntimeFormPage";
+import { RuntimeRecordDetailPage } from "../features/runtime/pages/RuntimeRecordDetailPage";
 import { RuntimeRecordListPage } from "../features/runtime/pages/RuntimeRecordListPage";
 import { TemplateDetailPage } from "../features/templates/pages/TemplateDetailPage";
 import { TemplateEditorPage } from "../features/templates/pages/TemplateEditorPage";
@@ -117,6 +118,10 @@ export function AppRoutes() {
             {
               path: "runtime/templates/:templateId",
               element: <RuntimeRecordListPage />,
+            },
+            {
+              path: "runtime/templates/:templateId/records/:publicId",
+              element: <RuntimeRecordDetailPage />,
             },
             {
               path: "runtime/templates/:templateId/create",

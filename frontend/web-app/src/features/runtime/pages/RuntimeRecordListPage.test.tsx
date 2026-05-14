@@ -69,7 +69,10 @@ describe("RuntimeRecordListPage", () => {
     renderRuntimeListPage();
 
     await waitFor(() => expect(screen.getByText("Runtime records")).toBeInTheDocument());
-    expect(screen.getByText("REC-200")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "REC-200" })).toHaveAttribute(
+      "href",
+      "/app/runtime/templates/travel-planner/records/REC-200",
+    );
     expect(screen.getByText("Buenos Aires")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create record" })).toHaveAttribute(
       "href",

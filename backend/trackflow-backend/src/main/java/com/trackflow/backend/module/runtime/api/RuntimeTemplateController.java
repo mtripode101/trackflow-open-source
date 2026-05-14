@@ -29,6 +29,15 @@ public class RuntimeTemplateController {
         return new GenericRuntimeRecordListResponse(genericRecordRuntimeService.listRecords(templateId));
     }
 
+    @GetMapping("/{templateId}/records/{publicId}")
+    @Operation(summary = "Get one runtime record for an active template")
+    public GenericRuntimeRecordSummaryResponse getRecord(
+            @PathVariable String templateId,
+            @PathVariable String publicId
+    ) {
+        return genericRecordRuntimeService.getRecord(templateId, publicId);
+    }
+
     @PostMapping("/{templateId}/records")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a generic runtime record from an active template")

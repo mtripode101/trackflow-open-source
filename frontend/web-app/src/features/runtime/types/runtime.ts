@@ -18,3 +18,5 @@ export type RuntimeRecord = {
 export type RuntimeRecordList = {
   records: RuntimeRecord[];
 };
+
+export type RuntimeRecordDetail = RuntimeRecord;

@@ -308,6 +308,98 @@ class GenericRecordRuntimeServiceTest {
                 .hasMessageContaining("Only active templates can be used to create runtime records.");
     }
 
+    @Test
+    void getRuntimeRecordReturnsActiveTemplateRecordDetail() {
+        stubActiveTemplate();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
+                "workspace-default",
+                "template-travel-planner",
+                "travel-planner",
+                "REC-200"
+        )).thenReturn(Optional.of(
+                new RecordEntity(
+                        "record-new",
+                        "workspace-default",
+                        "template-travel-planner",
+                        "travel-plan",
+                        "travel-planner",
+                        1,
+                        "REC-200",
+                        "Newest record",
+                        false,
+                        OffsetDateTime.parse("2026-05-13T11:00:00Z"),
+                        OffsetDateTime.parse("2026-05-13T11:00:00Z"),
+                        null
+                )
+        ));
+        when(recordFieldValueRepository.findByRecordIdIn(List.of("record-new")))
+                .thenReturn(List.of(
+                        new RecordFieldValueEntity("field-1", "record-new", "name", "Trip to Japan", OffsetDateTime.parse("2026-05-13T11:00:00Z")),
+                        new RecordFieldValueEntity("field-2", "record-new", "owner", "Martin", OffsetDateTime.parse("2026-05-13T11:00:00Z"))
+                ));
+        when(recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc("record-new"))
+                .thenReturn(Optional.of(
+                        new RecordStatusEntity("status-1", "record-new", "booked", OffsetDateTime.parse("2026-05-13T11:05:00Z"), "system")
+                ));
+
+        GenericRuntimeRecordSummaryResponse response = genericRecordRuntimeService.getRecord("travel-planner", "REC-200");
+
+        assertThat(response.publicId()).isEqualTo("REC-200");
+        assertThat(response.templateId()).isEqualTo("travel-planner");
+        assertThat(response.status()).isEqualTo("booked");
+        assertThat(response.fieldValues()).containsEntry("name", "Trip to Japan").containsEntry("owner", "Martin");
+    }
+
+    @Test
+    void getRuntimeRecordRejectsMissingRecord() {
+        stubActiveTemplate();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
+                "workspace-default",
+                "template-travel-planner",
+                "travel-planner",
+                "REC-404"
+        )).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord("travel-planner", "REC-404"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Runtime record not found: REC-404");
+    }
+
+    @Test
+    void getRuntimeRecordRejectsMismatchedTemplateAndPublicId() {
+        stubActiveTemplate();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
+                "workspace-default",
+                "template-travel-planner",
+                "travel-planner",
+                "REC-999"
+        )).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord("travel-planner", "REC-999"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Runtime record not found: REC-999");
+    }
+
+    @Test
+    void getRuntimeRecordRejectsDraftTemplate() {
+        when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
+                .thenReturn(Optional.of(templateDefinition("travel-planner", "draft", false)));
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord("travel-planner", "REC-200"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Only active templates can be used to create runtime records.");
+    }
+
+    @Test
+    void getRuntimeRecordRejectsArchivedTemplate() {
+        when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
+                .thenReturn(Optional.of(templateDefinition("travel-planner", "archived", false)));
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord("travel-planner", "REC-200"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Only active templates can be used to create runtime records.");
+    }
+
     private void stubActiveTemplate() {
         when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
                 .thenReturn(Optional.of(templateDefinition("travel-planner", "active", true)));

@@ -33,6 +33,15 @@ public class RuntimeTemplateController {
         return runtimeTemplateBffService.listRecords(templateId);
     }
 
+    @GetMapping("/{templateId}/records/{publicId}")
+    @Operation(summary = "Get one runtime record for an active template")
+    public RuntimeRecordResponse getRecord(
+            @PathVariable String templateId,
+            @PathVariable String publicId
+    ) {
+        return runtimeTemplateBffService.getRecord(templateId, publicId);
+    }
+
     @PostMapping("/{templateId}/records")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a runtime record from an active template")

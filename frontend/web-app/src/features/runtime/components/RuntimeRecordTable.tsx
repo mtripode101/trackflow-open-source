@@ -1,12 +1,14 @@
+import { Link } from "react-router-dom";
 import type { TemplateFieldPreview } from "../../templates/types/template-catalog";
 import type { RuntimeRecord } from "../types/runtime";
 
 type RuntimeRecordTableProps = {
+  templateId: string;
   records: RuntimeRecord[];
   fields: TemplateFieldPreview[];
 };
 
-export function RuntimeRecordTable({ records, fields }: RuntimeRecordTableProps) {
+export function RuntimeRecordTable({ templateId, records, fields }: RuntimeRecordTableProps) {
   const previewFields = fields.slice(0, 3);
 
   return (
@@ -27,12 +29,19 @@ export function RuntimeRecordTable({ records, fields }: RuntimeRecordTableProps)
         <tbody>
           {records.map((record) => (
             <tr key={record.publicId}>
-              <td style={bodyCellStyle}>{record.publicId}</td>
+              <td style={bodyCellStyle}>
+                <Link
+                  to={`/app/runtime/templates/${templateId}/records/${record.publicId}`}
+                  style={{ color: "#0f766e", textDecoration: "none", fontWeight: 700 }}
+                >
+                  {record.publicId}
+                </Link>
+              </td>
               <td style={bodyCellStyle}>{record.status}</td>
               <td style={bodyCellStyle}>{formatCreatedAt(record.createdAt)}</td>
               {previewFields.map((field) => (
                 <td key={`${record.publicId}-${field.key}`} style={bodyCellStyle}>
-                  {record.fieldValues[field.key] ?? "—"}
+                  {record.fieldValues[field.key] ?? "--"}
                 </td>
               ))}
             </tr>

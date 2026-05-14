@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeService;
 import java.time.OffsetDateTime;
 import java.util.Map;
-import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -26,6 +25,30 @@ class RuntimeTemplateControllerTest {
 
     @MockBean
     private GenericRecordRuntimeService genericRecordRuntimeService;
+
+    @Test
+    void getRuntimeRecordReturnsPublicSafeResponse() throws Exception {
+        given(genericRecordRuntimeService.getRecord("travel-planner", "REC-002"))
+                .willReturn(new GenericRuntimeRecordSummaryResponse(
+                        "REC-002",
+                        "travel-planner",
+                        1,
+                        "travel-plan",
+                        "booked",
+                        OffsetDateTime.parse("2026-05-13T14:00:00Z"),
+                        Map.of("name", "Trip to Japan", "owner", "Martin")
+                ));
+
+        mockMvc.perform(get("/api/v1/internal/runtime/templates/travel-planner/records/REC-002"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicId").value("REC-002"))
+                .andExpect(jsonPath("$.templateId").value("travel-planner"))
+                .andExpect(jsonPath("$.status").value("booked"))
+                .andExpect(jsonPath("$.fieldValues.name").value("Trip to Japan"))
+                .andExpect(jsonPath("$.recordId").doesNotExist());
+
+        verify(genericRecordRuntimeService).getRecord("travel-planner", "REC-002");
+    }
 
     @Test
     void listRuntimeRecordsReturnsPublicSafeResponse() throws Exception {

@@ -104,6 +104,32 @@ class RuntimeTemplateBffServiceTest {
     }
 
     @Test
+    void getRecordProxiesBackendRuntimeDetail() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-200"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {
+                          "publicId": "REC-200",
+                          "templateId": "travel-planner",
+                          "templateVersion": 1,
+                          "recordType": "travel-plan",
+                          "status": "booked",
+                          "createdAt": "2026-05-13T11:00:00Z",
+                          "fieldValues": {
+                            "name": "Trip to Japan",
+                            "owner": "Martin"
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        RuntimeRecordResponse response = runtimeTemplateBffService.getRecord("travel-planner", "REC-200");
+
+        assertThat(response.publicId()).isEqualTo("REC-200");
+        assertThat(response.fieldValues()).containsEntry("owner", "Martin");
+        server.verify();
+    }
+
+    @Test
     void templateNotFoundIsMappedWithoutBackendTextDependency() {
         server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/missing/records"))
                 .andRespond(withResourceNotFound());
@@ -112,6 +138,44 @@ class RuntimeTemplateBffServiceTest {
                 "missing",
                 new CreateRuntimeRecordRequest(Map.of("name", "Trip to Japan"))
         ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> {
+                    RuntimeApiException exception = (RuntimeApiException) error;
+                    assertThat(exception.status()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(exception.code()).isEqualTo("template_not_found");
+                });
+
+        server.verify();
+    }
+
+    @Test
+    void missingRuntimeRecordIsMappedCleanly() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-404"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND)
+                        .body("{\"detail\":\"Runtime record not found: REC-404\"}")
+                        .contentType(MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> runtimeTemplateBffService.getRecord("travel-planner", "REC-404"))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> {
+                    RuntimeApiException exception = (RuntimeApiException) error;
+                    assertThat(exception.status()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(exception.code()).isEqualTo("runtime_record_not_found");
+                });
+
+        server.verify();
+    }
+
+    @Test
+    void missingTemplateForDetailIsMappedCleanly() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/missing/records/REC-404"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND)
+                        .body("{\"detail\":\"Template not found: missing\"}")
+                        .contentType(MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> runtimeTemplateBffService.getRecord("missing", "REC-404"))
                 .isInstanceOf(RuntimeApiException.class)
                 .satisfies(error -> {
                     RuntimeApiException exception = (RuntimeApiException) error;

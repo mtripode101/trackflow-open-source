@@ -29,6 +29,27 @@ class RuntimeTemplateControllerTest {
     private RuntimeTemplateBffService runtimeTemplateBffService;
 
     @Test
+    void getRecordReturnsPublicSafeRuntimeResponse() throws Exception {
+        given(runtimeTemplateBffService.getRecord("travel-planner", "REC-123"))
+                .willReturn(new RuntimeRecordResponse(
+                        "REC-123",
+                        "travel-planner",
+                        1,
+                        "travel-plan",
+                        "planned",
+                        OffsetDateTime.parse("2026-05-13T10:15:30Z"),
+                        Map.of("name", "Trip to Japan", "owner", "Martin")
+                ));
+
+        mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records/REC-123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicId").value("REC-123"))
+                .andExpect(jsonPath("$.templateId").value("travel-planner"))
+                .andExpect(jsonPath("$.fieldValues.owner").value("Martin"))
+                .andExpect(jsonPath("$.recordId").doesNotExist());
+    }
+
+    @Test
     void listRecordsReturnsPublicSafeRuntimeResponse() throws Exception {
         given(runtimeTemplateBffService.listRecords("travel-planner"))
                 .willReturn(new RuntimeRecordListResponse(List.of(

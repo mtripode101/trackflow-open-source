@@ -239,6 +239,56 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 .toList();
     }
 
+    @Override
+    public GenericRuntimeRecordSummaryResponse getRecord(String templateId, String publicId) {
+        TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplate(templateId);
+        List<TemplateFieldEntity> templateFields = templateFieldRepository
+                .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+        List<TemplateStatusEntity> templateStatuses = templateStatusRepository
+                .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+
+        validatePersistedTemplate(templateDefinition, templateFields, templateStatuses);
+
+        if (publicId == null || publicId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "publicId is required.");
+        }
+
+        RecordEntity record = recordRepository
+                .findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
+                        DEFAULT_WORKSPACE_ID,
+                        runtimeModuleInstanceId(templateDefinition.getTemplateId()),
+                        templateDefinition.getTemplateId(),
+                        publicId.trim()
+                )
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Runtime record not found: " + publicId
+                ));
+
+        Map<String, String> fieldValues = recordFieldValueRepository.findByRecordIdIn(List.of(record.getId()))
+                .stream()
+                .collect(Collectors.toMap(
+                        RecordFieldValueEntity::getFieldName,
+                        RecordFieldValueEntity::getFieldValue,
+                        (first, second) -> first,
+                        LinkedHashMap::new
+                ));
+
+        String status = recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc(record.getId())
+                .map(RecordStatusEntity::getStatus)
+                .orElse(templateDefinition.getInitialStatus());
+
+        return new GenericRuntimeRecordSummaryResponse(
+                record.getPublicId(),
+                Objects.requireNonNullElse(record.getTemplateId(), templateDefinition.getTemplateId()),
+                Objects.requireNonNullElse(record.getTemplateVersion(), templateDefinition.getTemplateVersion()),
+                record.getRecordType(),
+                status,
+                record.getCreatedAt(),
+                fieldValues
+        );
+    }
+
     private TemplateDefinitionEntity loadActiveRuntimeTemplate(String templateId) {
         if (templateId == null || templateId.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "templateId is required.");
