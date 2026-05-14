@@ -114,6 +114,20 @@ export function TemplateListPage() {
                 >
                   View detail
                 </Link>
+                <Link
+                  to={`/app/runtime/templates/${template.templateId}/create`}
+                  style={{
+                    alignSelf: "center",
+                    borderRadius: 999,
+                    backgroundColor: "#0f766e",
+                    padding: "0.6rem 0.95rem",
+                    textDecoration: "none",
+                    color: "#ffffff",
+                    fontWeight: 700,
+                  }}
+                >
+                  Create record
+                </Link>
               </div>
             </article>
           ))}
