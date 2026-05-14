@@ -106,6 +106,10 @@ describe("RuntimeFormPage", () => {
     });
     expect(await screen.findByText("Runtime record created.")).toBeInTheDocument();
     expect(screen.getByText("REC-123")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View runtime records" })).toHaveAttribute(
+      "href",
+      "/app/runtime/templates/travel-planner",
+    );
   });
 
   test("shows backend validation errors cleanly", async () => {

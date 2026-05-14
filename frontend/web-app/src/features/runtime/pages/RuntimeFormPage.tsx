@@ -95,8 +95,11 @@ export function RuntimeFormPage() {
   return (
     <main style={pageWidthStyle}>
       <div style={{ marginBottom: "1.25rem" }}>
-        <Link to="/app/templates" style={{ color: "#0f766e", textDecoration: "none", fontWeight: 600 }}>
-          {"<-"} Back to templates
+        <Link
+          to={templateId ? `/app/runtime/templates/${templateId}` : "/app/templates"}
+          style={{ color: "#0f766e", textDecoration: "none", fontWeight: 600 }}
+        >
+          {"<-"} Back to runtime records
         </Link>
       </div>
 
@@ -151,7 +154,10 @@ export function RuntimeFormPage() {
           ) : null}
 
           {createRecordMutation.isSuccess ? (
-            <RuntimeCreateResult record={createRecordMutation.data} />
+            <RuntimeCreateResult
+              record={createRecordMutation.data}
+              listPath={`/app/runtime/templates/${templateQuery.data.templateId}`}
+            />
           ) : null}
         </div>
       ) : null}

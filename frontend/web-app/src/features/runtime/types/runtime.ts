@@ -14,3 +14,7 @@ export type RuntimeRecord = {
   createdAt: string;
   fieldValues: Record<string, string>;
 };
+
+export type RuntimeRecordList = {
+  records: RuntimeRecord[];
+};

@@ -4,6 +4,7 @@ import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
 import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeRecordRequest;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
+import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
 import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeService;
 import com.trackflow.backend.module.runtime.application.TemplateDefinitionValidationService;
 import com.trackflow.backend.module.runtime.application.TemplateLifecycleStatus;
@@ -30,6 +31,7 @@ import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -95,7 +97,7 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         OffsetDateTime now = OffsetDateTime.now();
         String recordId = UUID.randomUUID().toString();
         String publicId = "REC-" + Math.abs(UUID.randomUUID().hashCode());
-        String moduleInstanceId = "template-" + templateDefinition.getTemplateId();
+        String moduleInstanceId = runtimeModuleInstanceId(templateDefinition.getTemplateId());
         String correlationId = "corr-" + recordId;
         String title = buildTitle(templateDefinition, normalizedFieldValues);
 
@@ -179,6 +181,62 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 now,
                 normalizedFieldValues
         );
+    }
+
+    @Override
+    public List<GenericRuntimeRecordSummaryResponse> listRecords(String templateId) {
+        TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplate(templateId);
+        List<TemplateFieldEntity> templateFields = templateFieldRepository
+                .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+        List<TemplateStatusEntity> templateStatuses = templateStatusRepository
+                .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+
+        validatePersistedTemplate(templateDefinition, templateFields, templateStatuses);
+
+        List<RecordEntity> records = recordRepository
+                .findByWorkspaceIdAndModuleInstanceIdAndRecordTypeAndDeletedFalseOrderByCreatedAtDesc(
+                        DEFAULT_WORKSPACE_ID,
+                        runtimeModuleInstanceId(templateDefinition.getTemplateId()),
+                        templateDefinition.getRecordType()
+                );
+
+        if (records.isEmpty()) {
+            return List.of();
+        }
+
+        List<String> recordIds = records.stream()
+                .map(RecordEntity::getId)
+                .toList();
+
+        Map<String, Map<String, String>> fieldValuesByRecordId = recordFieldValueRepository.findByRecordIdIn(recordIds)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        RecordFieldValueEntity::getRecordId,
+                        LinkedHashMap::new,
+                        Collectors.toMap(
+                                RecordFieldValueEntity::getFieldName,
+                                RecordFieldValueEntity::getFieldValue,
+                                (first, second) -> first,
+                                LinkedHashMap::new
+                        )
+                ));
+
+        Map<String, String> latestStatusesByRecordId = new LinkedHashMap<>();
+        for (RecordStatusEntity status : recordStatusRepository.findByRecordIdInOrderByChangedAtDesc(recordIds)) {
+            latestStatusesByRecordId.putIfAbsent(status.getRecordId(), status.getStatus());
+        }
+
+        return records.stream()
+                .map(record -> new GenericRuntimeRecordSummaryResponse(
+                        record.getPublicId(),
+                        Objects.requireNonNullElse(record.getTemplateId(), templateDefinition.getTemplateId()),
+                        Objects.requireNonNullElse(record.getTemplateVersion(), templateDefinition.getTemplateVersion()),
+                        record.getRecordType(),
+                        latestStatusesByRecordId.getOrDefault(record.getId(), templateDefinition.getInitialStatus()),
+                        record.getCreatedAt(),
+                        fieldValuesByRecordId.getOrDefault(record.getId(), Map.of())
+                ))
+                .toList();
     }
 
     private TemplateDefinitionEntity loadActiveRuntimeTemplate(String templateId) {
@@ -329,5 +387,9 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 .filter(value -> !value.isBlank())
                 .findFirst()
                 .orElse(templateDefinition.getName() + " record");
+    }
+
+    private String runtimeModuleInstanceId(String templateId) {
+        return "template-" + templateId;
     }
 }

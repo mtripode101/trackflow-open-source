@@ -11,6 +11,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.trackflow.bff.runtime.api.CreateRuntimeRecordRequest;
+import com.trackflow.bff.runtime.api.RuntimeRecordListResponse;
 import com.trackflow.bff.runtime.api.RuntimeRecordResponse;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +75,35 @@ class RuntimeTemplateBffServiceTest {
     }
 
     @Test
+    void listRecordsProxiesBackendRuntimeList() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {
+                          "records": [
+                            {
+                              "publicId": "REC-200",
+                              "templateId": "travel-planner",
+                              "templateVersion": 1,
+                              "recordType": "travel-plan",
+                              "status": "booked",
+                              "createdAt": "2026-05-13T11:00:00Z",
+                              "fieldValues": {
+                                "name": "Trip to Japan"
+                              }
+                            }
+                          ]
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        RuntimeRecordListResponse response = runtimeTemplateBffService.listRecords("travel-planner");
+
+        assertThat(response.records()).hasSize(1);
+        assertThat(response.records().getFirst().publicId()).isEqualTo("REC-200");
+        server.verify();
+    }
+
+    @Test
     void templateNotFoundIsMappedWithoutBackendTextDependency() {
         server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/missing/records"))
                 .andRespond(withResourceNotFound());
@@ -101,6 +131,23 @@ class RuntimeTemplateBffServiceTest {
                 "travel-planner",
                 new CreateRuntimeRecordRequest(Map.of("name", "Trip to Japan"))
         ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> {
+                    RuntimeApiException exception = (RuntimeApiException) error;
+                    assertThat(exception.status()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.code()).isEqualTo("template_not_runtime_usable");
+                });
+
+        server.verify();
+    }
+
+    @Test
+    void listDraftOrArchivedTemplateRejectionIsMappedAsRuntimeLifecycleConflict() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.CONFLICT));
+
+        assertThatThrownBy(() -> runtimeTemplateBffService.listRecords("travel-planner"))
                 .isInstanceOf(RuntimeApiException.class)
                 .satisfies(error -> {
                     RuntimeApiException exception = (RuntimeApiException) error;

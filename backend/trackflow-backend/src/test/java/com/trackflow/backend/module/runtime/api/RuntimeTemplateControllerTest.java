@@ -2,6 +2,7 @@ package com.trackflow.backend.module.runtime.api;
 
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -9,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeService;
 import java.time.OffsetDateTime;
 import java.util.Map;
+import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -24,6 +26,32 @@ class RuntimeTemplateControllerTest {
 
     @MockBean
     private GenericRecordRuntimeService genericRecordRuntimeService;
+
+    @Test
+    void listRuntimeRecordsReturnsPublicSafeResponse() throws Exception {
+        given(genericRecordRuntimeService.listRecords("travel-planner"))
+                .willReturn(java.util.List.of(
+                        new GenericRuntimeRecordSummaryResponse(
+                                "REC-002",
+                                "travel-planner",
+                                1,
+                                "travel-plan",
+                                "booked",
+                                OffsetDateTime.parse("2026-05-13T14:00:00Z"),
+                                Map.of("name", "Trip to Japan")
+                        )
+                ));
+
+        mockMvc.perform(get("/api/v1/internal/runtime/templates/travel-planner/records"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].publicId").value("REC-002"))
+                .andExpect(jsonPath("$.records[0].templateId").value("travel-planner"))
+                .andExpect(jsonPath("$.records[0].status").value("booked"))
+                .andExpect(jsonPath("$.records[0].fieldValues.name").value("Trip to Japan"))
+                .andExpect(jsonPath("$.records[0].recordId").doesNotExist());
+
+        verify(genericRecordRuntimeService).listRecords("travel-planner");
+    }
 
     @Test
     void createRuntimeRecordReturnsCreatedResponse() throws Exception {

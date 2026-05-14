@@ -139,6 +139,14 @@ class AuthControllerSecurityTest {
     }
 
     @Test
+    void protectedRuntimeListEndpointRejectsUnauthenticatedRequest() throws Exception {
+        mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(runtimeTemplateBffService);
+    }
+
+    @Test
     void templateAdminPreflightRequestIsAllowedForDraftUpdate() throws Exception {
         mockMvc.perform(options("/api/v1/template-admin/templates/travel-planner/draft")
                         .header("Origin", "http://localhost:5173")
@@ -201,6 +209,29 @@ class AuthControllerSecurityTest {
 
         verify(runtimeTemplateBffService)
                 .createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void protectedRuntimeListEndpointWithTokenReachesController() throws Exception {
+        given(runtimeTemplateBffService.listRecords("travel-planner"))
+                .willReturn(new com.trackflow.bff.runtime.api.RuntimeRecordListResponse(List.of(
+                        new RuntimeRecordResponse(
+                                "REC-123",
+                                "travel-planner",
+                                1,
+                                "travel-plan",
+                                "planned",
+                                OffsetDateTime.parse("2026-05-13T10:15:30Z"),
+                                Map.of("name", "Trip to Japan")
+                        )
+                )));
+
+        mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records")
+                        .with(jwt().jwt(jwt -> jwt.subject("user-001"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].publicId").value("REC-123"));
+
+        verify(runtimeTemplateBffService).listRecords("travel-planner");
     }
 
     @Test

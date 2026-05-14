@@ -1,7 +1,9 @@
 package com.trackflow.bff.runtime.application;
 
 import com.trackflow.bff.runtime.api.CreateRuntimeRecordRequest;
+import com.trackflow.bff.runtime.api.RuntimeRecordListResponse;
 import com.trackflow.bff.runtime.api.RuntimeRecordResponse;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +28,40 @@ public class RuntimeTemplateBffService {
         this.restClient = restClientBuilder
                 .baseUrl(backendBaseUrl)
                 .build();
+    }
+
+    public RuntimeRecordListResponse listRecords(String templateId) {
+        try {
+            ResponseEntity<BackendRuntimeRecordListResponse> response = restClient.get()
+                    .uri("/api/v1/internal/runtime/templates/{templateId}/records", templateId)
+                    .retrieve()
+                    .toEntity(BackendRuntimeRecordListResponse.class);
+
+            BackendRuntimeRecordListResponse body = response.getBody();
+            if (body == null) {
+                throw new IllegalStateException("Backend returned an empty runtime record list response.");
+            }
+
+            List<RuntimeRecordResponse> records = body.records() == null
+                    ? List.of()
+                    : body.records().stream().map(this::toRuntimeRecordResponse).toList();
+
+            return new RuntimeRecordListResponse(records);
+        } catch (HttpClientErrorException.NotFound exception) {
+            throw new RuntimeApiException(HttpStatus.NOT_FOUND, "template_not_found", "Template not found.");
+        } catch (HttpClientErrorException.BadRequest exception) {
+            throw new RuntimeApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "validation_error",
+                    "Runtime record request failed validation."
+            );
+        } catch (HttpClientErrorException.Conflict exception) {
+            throw new RuntimeApiException(
+                    HttpStatus.CONFLICT,
+                    "template_not_runtime_usable",
+                    "Template is not runtime-usable in its current lifecycle state."
+            );
+        }
     }
 
     public RuntimeRecordResponse createRecord(String templateId, CreateRuntimeRecordRequest request) {
@@ -57,6 +93,18 @@ public class RuntimeTemplateBffService {
                     "Template is not runtime-usable in its current lifecycle state."
             );
         }
+    }
+
+    private RuntimeRecordResponse toRuntimeRecordResponse(BackendRuntimeRecordSummaryResponse backendResponse) {
+        return new RuntimeRecordResponse(
+                backendResponse.publicId(),
+                backendResponse.templateId(),
+                backendResponse.templateVersion(),
+                backendResponse.recordType(),
+                backendResponse.status(),
+                backendResponse.createdAt(),
+                backendResponse.fieldValues()
+        );
     }
 
     private RuntimeRecordResponse toRuntimeRecordResponse(BackendRuntimeRecordResponse backendResponse) {

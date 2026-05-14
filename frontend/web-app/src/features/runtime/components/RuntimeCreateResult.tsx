@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import type { RuntimeRecord } from "../types/runtime";
 
 const panelStyle = {
@@ -10,9 +11,10 @@ const panelStyle = {
 
 type RuntimeCreateResultProps = {
   record: RuntimeRecord;
+  listPath?: string;
 };
 
-export function RuntimeCreateResult({ record }: RuntimeCreateResultProps) {
+export function RuntimeCreateResult({ record, listPath }: RuntimeCreateResultProps) {
   return (
     <section style={panelStyle} aria-live="polite">
       <strong>Runtime record created.</strong>
@@ -32,6 +34,26 @@ export function RuntimeCreateResult({ record }: RuntimeCreateResultProps) {
           <dd style={{ margin: 0 }}>{record.status}</dd>
         </div>
       </dl>
+      {listPath ? (
+        <div style={{ marginTop: "0.85rem" }}>
+          <Link
+            to={listPath}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              borderRadius: 999,
+              border: "1px solid #16a34a",
+              padding: "0.55rem 0.85rem",
+              textDecoration: "none",
+              color: "#166534",
+              fontWeight: 700,
+              backgroundColor: "#ffffff",
+            }}
+          >
+            View runtime records
+          </Link>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -100,6 +100,21 @@ export function TemplateListPage() {
                 </div>
 
                 <Link
+                  to={`/app/runtime/templates/${template.templateId}`}
+                  style={{
+                    alignSelf: "center",
+                    borderRadius: 999,
+                    border: "1px solid #cbd5e1",
+                    padding: "0.6rem 0.95rem",
+                    textDecoration: "none",
+                    color: "#0f172a",
+                    fontWeight: 600,
+                    backgroundColor: "#ffffff",
+                  }}
+                >
+                  View runtime
+                </Link>
+                <Link
                   to={`/app/templates/${template.templateId}`}
                   style={{
                     alignSelf: "center",

@@ -11,6 +11,7 @@ import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
 import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeRecordRequest;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
+import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
 import com.trackflow.backend.module.runtime.application.impl.GenericRecordRuntimeServiceImpl;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogRepository;
@@ -27,6 +28,7 @@ import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateF
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusRepository;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -227,6 +229,83 @@ class GenericRecordRuntimeServiceTest {
                 .hasMessageContaining("Template not found: missing");
 
         verify(recordRepository, never()).save(any(RecordEntity.class));
+    }
+
+    @Test
+    void listRuntimeRecordsReturnsActiveTemplateRecordsNewestFirst() {
+        stubActiveTemplate();
+        when(recordRepository.findByWorkspaceIdAndModuleInstanceIdAndRecordTypeAndDeletedFalseOrderByCreatedAtDesc(
+                "workspace-default",
+                "template-travel-planner",
+                "travel-plan"
+        )).thenReturn(List.of(
+                new RecordEntity(
+                        "record-new",
+                        "workspace-default",
+                        "template-travel-planner",
+                        "travel-plan",
+                        "travel-planner",
+                        1,
+                        "REC-200",
+                        "Newest record",
+                        false,
+                        OffsetDateTime.parse("2026-05-13T11:00:00Z"),
+                        OffsetDateTime.parse("2026-05-13T11:00:00Z"),
+                        null
+                ),
+                new RecordEntity(
+                        "record-old",
+                        "workspace-default",
+                        "template-travel-planner",
+                        "travel-plan",
+                        "travel-planner",
+                        1,
+                        "REC-100",
+                        "Oldest record",
+                        false,
+                        OffsetDateTime.parse("2026-05-13T09:00:00Z"),
+                        OffsetDateTime.parse("2026-05-13T09:00:00Z"),
+                        null
+                )
+        ));
+        when(recordFieldValueRepository.findByRecordIdIn(List.of("record-new", "record-old")))
+                .thenReturn(List.of(
+                        new RecordFieldValueEntity("field-1", "record-new", "name", "Trip to Japan", OffsetDateTime.parse("2026-05-13T11:00:00Z")),
+                        new RecordFieldValueEntity("field-2", "record-old", "name", "Trip to Chile", OffsetDateTime.parse("2026-05-13T09:00:00Z"))
+                ));
+        when(recordStatusRepository.findByRecordIdInOrderByChangedAtDesc(List.of("record-new", "record-old")))
+                .thenReturn(List.of(
+                        new RecordStatusEntity("status-1", "record-new", "booked", OffsetDateTime.parse("2026-05-13T11:05:00Z"), "system"),
+                        new RecordStatusEntity("status-2", "record-old", "planned", OffsetDateTime.parse("2026-05-13T09:05:00Z"), "system")
+                ));
+
+        List<GenericRuntimeRecordSummaryResponse> response = genericRecordRuntimeService.listRecords("travel-planner");
+
+        assertThat(response)
+                .extracting(GenericRuntimeRecordSummaryResponse::publicId)
+                .containsExactly("REC-200", "REC-100");
+        assertThat(response.getFirst().status()).isEqualTo("booked");
+        assertThat(response.getFirst().fieldValues()).containsEntry("name", "Trip to Japan");
+    }
+
+    @Test
+    void listDraftTemplateIsRejected() {
+        when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
+                .thenReturn(Optional.of(templateDefinition("travel-planner", "draft", false)));
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.listRecords("travel-planner"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Only active templates can be used to create runtime records.");
+    }
+
+    @Test
+    void listArchivedTemplateIsRejected() {
+        when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
+                .thenReturn(Optional.of(templateDefinition("travel-planner", "archived", false)));
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.listRecords("travel-planner"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Only active templates can be used to create runtime records.");
     }
 
     private void stubActiveTemplate() {
