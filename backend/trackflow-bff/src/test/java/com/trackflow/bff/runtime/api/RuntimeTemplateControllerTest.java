@@ -1,0 +1,107 @@
+package com.trackflow.bff.runtime.api;
+
+import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+import com.trackflow.bff.runtime.application.RuntimeTemplateBffService;
+import java.time.OffsetDateTime;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(RuntimeTemplateController.class)
+@AutoConfigureMockMvc(addFilters = false)
+class RuntimeTemplateControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private RuntimeTemplateBffService runtimeTemplateBffService;
+
+    @Test
+    void getRecordReturnsPublicSafeRuntimeResponse() throws Exception {
+        given(runtimeTemplateBffService.getRecord("travel-planner", "REC-123"))
+                .willReturn(new RuntimeRecordResponse(
+                        "REC-123",
+                        "travel-planner",
+                        1,
+                        "travel-plan",
+                        "planned",
+                        OffsetDateTime.parse("2026-05-13T10:15:30Z"),
+                        Map.of("name", "Trip to Japan", "owner", "Martin")
+                ));
+
+        mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records/REC-123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicId").value("REC-123"))
+                .andExpect(jsonPath("$.templateId").value("travel-planner"))
+                .andExpect(jsonPath("$.fieldValues.owner").value("Martin"))
+                .andExpect(jsonPath("$.recordId").doesNotExist());
+    }
+
+    @Test
+    void listRecordsReturnsPublicSafeRuntimeResponse() throws Exception {
+        given(runtimeTemplateBffService.listRecords("travel-planner"))
+                .willReturn(new RuntimeRecordListResponse(List.of(
+                        new RuntimeRecordResponse(
+                                "REC-123",
+                                "travel-planner",
+                                1,
+                                "travel-plan",
+                                "planned",
+                                OffsetDateTime.parse("2026-05-13T10:15:30Z"),
+                                Map.of("name", "Trip to Japan", "owner", "Martin")
+                        )
+                )));
+
+        mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].publicId").value("REC-123"))
+                .andExpect(jsonPath("$.records[0].templateId").value("travel-planner"))
+                .andExpect(jsonPath("$.records[0].fieldValues.name").value("Trip to Japan"))
+                .andExpect(jsonPath("$.records[0].recordId").doesNotExist());
+    }
+
+    @Test
+    void createRecordReturnsPublicSafeRuntimeResponse() throws Exception {
+        given(runtimeTemplateBffService.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
+                .willReturn(new RuntimeRecordResponse(
+                        "REC-123",
+                        "travel-planner",
+                        1,
+                        "travel-plan",
+                        "planned",
+                        OffsetDateTime.parse("2026-05-13T10:15:30Z"),
+                        Map.of("name", "Trip to Japan", "owner", "Martin")
+                ));
+
+        mockMvc.perform(post("/api/v1/runtime/templates/travel-planner/records")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fieldValues": {
+                                    "name": "Trip to Japan",
+                                    "owner": "Martin"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.publicId").value("REC-123"))
+                .andExpect(jsonPath("$.templateId").value("travel-planner"))
+                .andExpect(jsonPath("$.templateVersion").value(1))
+                .andExpect(jsonPath("$.recordType").value("travel-plan"))
+                .andExpect(jsonPath("$.status").value("planned"))
+                .andExpect(jsonPath("$.fieldValues.name").value("Trip to Japan"))
+                .andExpect(jsonPath("$.recordId").doesNotExist());
+    }
+}

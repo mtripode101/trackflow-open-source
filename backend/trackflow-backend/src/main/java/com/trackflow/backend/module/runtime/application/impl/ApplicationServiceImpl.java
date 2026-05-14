@@ -77,6 +77,8 @@ public class ApplicationServiceImpl implements ApplicationService {
                 request.workspaceId(),
                 request.moduleInstanceId(),
                 runtimeContext.recordType(),
+                runtimeContext.templateId(),
+                runtimeContext.templateVersion(),
                 publicId,
                 title,
                 false,

@@ -26,6 +26,12 @@ public class RecordEntity {
     @Column(name = "record_type", nullable = false)
     private String recordType;
 
+    @Column(name = "template_id")
+    private String templateId;
+
+    @Column(name = "template_version")
+    private Integer templateVersion;
+
     @Column(name = "public_id", nullable = false)
     private String publicId;
 
@@ -50,10 +56,29 @@ public class RecordEntity {
     public RecordEntity(String id, String workspaceId, String moduleInstanceId, String recordType, String publicId,
                         String title, boolean deleted, OffsetDateTime createdAt, OffsetDateTime updatedAt,
                         OffsetDateTime deletedAt) {
+        this(id, workspaceId, moduleInstanceId, recordType, null, null, publicId, title, deleted, createdAt, updatedAt, deletedAt);
+    }
+
+    public RecordEntity(
+            String id,
+            String workspaceId,
+            String moduleInstanceId,
+            String recordType,
+            String templateId,
+            Integer templateVersion,
+            String publicId,
+            String title,
+            boolean deleted,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt,
+            OffsetDateTime deletedAt
+    ) {
         this.id = id;
         this.workspaceId = workspaceId;
         this.moduleInstanceId = moduleInstanceId;
         this.recordType = recordType;
+        this.templateId = templateId;
+        this.templateVersion = templateVersion;
         this.publicId = publicId;
         this.title = title;
         this.deleted = deleted;
@@ -76,6 +101,14 @@ public class RecordEntity {
 
     public String getRecordType() {
         return recordType;
+    }
+
+    public String getTemplateId() {
+        return templateId;
+    }
+
+    public Integer getTemplateVersion() {
+        return templateVersion;
     }
 
     public String getPublicId() {

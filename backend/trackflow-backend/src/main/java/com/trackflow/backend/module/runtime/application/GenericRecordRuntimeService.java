@@ -1,0 +1,15 @@
+package com.trackflow.backend.module.runtime.application;
+
+import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeRecordRequest;
+import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
+import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
+import java.util.List;
+
+public interface GenericRecordRuntimeService {
+
+    GenericRuntimeRecordResponse createRecord(String templateId, CreateGenericRuntimeRecordRequest request);
+
+    List<GenericRuntimeRecordSummaryResponse> listRecords(String templateId);
+
+    GenericRuntimeRecordSummaryResponse getRecord(String templateId, String publicId);
+}
