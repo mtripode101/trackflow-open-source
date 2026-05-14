@@ -27,11 +27,15 @@ public class AuthenticatedRuntimeContextResolver {
     }
 
     public AuthenticatedRuntimeContext resolve() {
+        return resolve(jobSearchTemplateContext.templateId());
+    }
+
+    public AuthenticatedRuntimeContext resolve(String templateId) {
         Jwt jwt = currentJwt();
         BackendUserRuntimeContextResponse response = restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v1/internal/auth/users/{userId}/runtime-context")
-                        .queryParam("templateId", jobSearchTemplateContext.templateId())
+                        .queryParam("templateId", templateId)
                         .build(jwt.getSubject()))
                 .retrieve()
                 .body(BackendUserRuntimeContextResponse.class);

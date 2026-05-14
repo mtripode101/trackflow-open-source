@@ -1,8 +1,13 @@
 package com.trackflow.bff.runtime.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.trackflow.bff.api.ApiFieldErrorResponse;
 import com.trackflow.bff.runtime.api.CreateRuntimeRecordRequest;
 import com.trackflow.bff.runtime.api.RuntimeRecordListResponse;
 import com.trackflow.bff.runtime.api.RuntimeRecordResponse;
+import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContext;
+import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContextResolver;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -20,11 +25,15 @@ import org.springframework.web.client.RestClient;
 public class RuntimeTemplateBffService {
 
     private final RestClient restClient;
+    private final AuthenticatedRuntimeContextResolver runtimeContextResolver;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public RuntimeTemplateBffService(
             RestClient.Builder restClientBuilder,
+            AuthenticatedRuntimeContextResolver runtimeContextResolver,
             @Value("${trackflow.backend.base-url}") String backendBaseUrl
     ) {
+        this.runtimeContextResolver = runtimeContextResolver;
         this.restClient = restClientBuilder
                 .baseUrl(backendBaseUrl)
                 .build();
@@ -32,8 +41,13 @@ public class RuntimeTemplateBffService {
 
     public RuntimeRecordListResponse listRecords(String templateId) {
         try {
+            AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve(templateId);
             ResponseEntity<BackendRuntimeRecordListResponse> response = restClient.get()
-                    .uri("/api/v1/internal/runtime/templates/{templateId}/records", templateId)
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/api/v1/internal/runtime/templates/{templateId}/records")
+                            .queryParam("workspaceId", runtimeContext.workspaceId())
+                            .queryParam("moduleInstanceId", runtimeContext.moduleInstanceId())
+                            .build(templateId))
                     .retrieve()
                     .toEntity(BackendRuntimeRecordListResponse.class);
 
@@ -47,27 +61,20 @@ public class RuntimeTemplateBffService {
                     : body.records().stream().map(this::toRuntimeRecordResponse).toList();
 
             return new RuntimeRecordListResponse(records);
-        } catch (HttpClientErrorException.NotFound exception) {
-            throw new RuntimeApiException(HttpStatus.NOT_FOUND, "template_not_found", "Template not found.");
-        } catch (HttpClientErrorException.BadRequest exception) {
-            throw new RuntimeApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "validation_error",
-                    "Runtime record request failed validation."
-            );
-        } catch (HttpClientErrorException.Conflict exception) {
-            throw new RuntimeApiException(
-                    HttpStatus.CONFLICT,
-                    "template_not_runtime_usable",
-                    "Template is not runtime-usable in its current lifecycle state."
-            );
+        } catch (HttpClientErrorException exception) {
+            throw mapRuntimeError(exception, "template_not_found", "Template not found.");
         }
     }
 
     public RuntimeRecordResponse getRecord(String templateId, String publicId) {
         try {
+            AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve(templateId);
             ResponseEntity<BackendRuntimeRecordDetailResponse> response = restClient.get()
-                    .uri("/api/v1/internal/runtime/templates/{templateId}/records/{publicId}", templateId, publicId)
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/api/v1/internal/runtime/templates/{templateId}/records/{publicId}")
+                            .queryParam("workspaceId", runtimeContext.workspaceId())
+                            .queryParam("moduleInstanceId", runtimeContext.moduleInstanceId())
+                            .build(templateId, publicId))
                     .retrieve()
                     .toEntity(BackendRuntimeRecordDetailResponse.class);
 
@@ -77,33 +84,22 @@ public class RuntimeTemplateBffService {
             }
 
             return toRuntimeRecordResponse(body);
-        } catch (HttpClientErrorException.NotFound exception) {
-            String responseBody = exception.getResponseBodyAsString();
-            if (responseBody.contains("Runtime record not found")) {
-                throw new RuntimeApiException(HttpStatus.NOT_FOUND, "runtime_record_not_found", "Runtime record not found.");
-            }
-
-            throw new RuntimeApiException(HttpStatus.NOT_FOUND, "template_not_found", "Template not found.");
-        } catch (HttpClientErrorException.BadRequest exception) {
-            throw new RuntimeApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "validation_error",
-                    "Runtime record request failed validation."
-            );
-        } catch (HttpClientErrorException.Conflict exception) {
-            throw new RuntimeApiException(
-                    HttpStatus.CONFLICT,
-                    "template_not_runtime_usable",
-                    "Template is not runtime-usable in its current lifecycle state."
-            );
+        } catch (HttpClientErrorException exception) {
+            throw mapRuntimeError(exception, "runtime_record_not_found", "Runtime record not found.");
         }
     }
 
     public RuntimeRecordResponse createRecord(String templateId, CreateRuntimeRecordRequest request) {
         try {
+            AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve(templateId);
             ResponseEntity<BackendRuntimeRecordResponse> response = restClient.post()
                     .uri("/api/v1/internal/runtime/templates/{templateId}/records", templateId)
-                    .body(new BackendCreateRuntimeRecordRequest(request.fieldValues()))
+                    .body(new BackendCreateRuntimeRecordRequest(
+                            runtimeContext.workspaceId(),
+                            runtimeContext.moduleInstanceId(),
+                            runtimeContext.actorId(),
+                            request.fieldValues()
+                    ))
                     .retrieve()
                     .toEntity(BackendRuntimeRecordResponse.class);
 
@@ -113,21 +109,90 @@ public class RuntimeTemplateBffService {
             }
 
             return toRuntimeRecordResponse(body);
-        } catch (HttpClientErrorException.NotFound exception) {
-            throw new RuntimeApiException(HttpStatus.NOT_FOUND, "template_not_found", "Template not found.");
-        } catch (HttpClientErrorException.BadRequest exception) {
-            throw new RuntimeApiException(
+        } catch (HttpClientErrorException exception) {
+            throw mapRuntimeError(exception, "template_not_found", "Template not found.");
+        }
+    }
+
+    private RuntimeApiException mapRuntimeError(
+            HttpClientErrorException exception,
+            String defaultNotFoundCode,
+            String defaultNotFoundMessage
+    ) {
+        BackendRuntimeErrorResponse backendError = readBackendRuntimeError(exception);
+        if (backendError != null && backendError.code() != null && !backendError.code().isBlank()) {
+            return new RuntimeApiException(
+                    HttpStatus.valueOf(exception.getStatusCode().value()),
+                    backendError.code(),
+                    backendError.message() == null || backendError.message().isBlank()
+                            ? fallbackMessage(exception, defaultNotFoundMessage)
+                            : backendError.message(),
+                    mapFieldErrors(backendError)
+            );
+        }
+
+        if (exception.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+            return new RuntimeApiException(HttpStatus.NOT_FOUND, defaultNotFoundCode, defaultNotFoundMessage);
+        }
+
+        if (exception.getStatusCode().value() == HttpStatus.BAD_REQUEST.value()) {
+            return new RuntimeApiException(
                     HttpStatus.BAD_REQUEST,
                     "validation_error",
                     "Runtime record request failed validation."
             );
-        } catch (HttpClientErrorException.Conflict exception) {
-            throw new RuntimeApiException(
+        }
+
+        if (exception.getStatusCode().value() == HttpStatus.CONFLICT.value()) {
+            return new RuntimeApiException(
                     HttpStatus.CONFLICT,
                     "template_not_runtime_usable",
                     "Template is not runtime-usable in its current lifecycle state."
             );
         }
+
+        return new RuntimeApiException(
+                HttpStatus.valueOf(exception.getStatusCode().value()),
+                "runtime_request_failed",
+                "Runtime request failed."
+        );
+    }
+
+    private BackendRuntimeErrorResponse readBackendRuntimeError(HttpClientErrorException exception) {
+        String responseBody = exception.getResponseBodyAsString();
+        if (responseBody == null || responseBody.isBlank()) {
+            return null;
+        }
+
+        try {
+            return objectMapper.readValue(responseBody, BackendRuntimeErrorResponse.class);
+        } catch (JsonProcessingException ignored) {
+            return null;
+        }
+    }
+
+    private List<ApiFieldErrorResponse> mapFieldErrors(BackendRuntimeErrorResponse backendError) {
+        if (backendError.fieldErrors() == null) {
+            return List.of();
+        }
+
+        return backendError.fieldErrors().stream()
+                .filter(fieldError -> fieldError.field() != null && !fieldError.field().isBlank())
+                .map(fieldError -> new ApiFieldErrorResponse(fieldError.field(), fieldError.message()))
+                .toList();
+    }
+
+    private String fallbackMessage(HttpClientErrorException exception, String defaultNotFoundMessage) {
+        if (exception.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+            return defaultNotFoundMessage;
+        }
+        if (exception.getStatusCode().value() == HttpStatus.BAD_REQUEST.value()) {
+            return "Runtime record request failed validation.";
+        }
+        if (exception.getStatusCode().value() == HttpStatus.CONFLICT.value()) {
+            return "Template is not runtime-usable in its current lifecycle state.";
+        }
+        return "Runtime request failed.";
     }
 
     private RuntimeRecordResponse toRuntimeRecordResponse(BackendRuntimeRecordSummaryResponse backendResponse) {

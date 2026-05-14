@@ -39,10 +39,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class GenericRecordRuntimeServiceTest {
+
+    private static final String AUTH_WORKSPACE_ID = "workspace-user-123";
+    private static final String AUTH_MODULE_INSTANCE_ID = "module-user-456";
+    private static final String AUTH_ACTOR_ID = "user-789";
 
     @Mock
     private TemplateDefinitionRepository templateDefinitionRepository;
@@ -78,6 +81,9 @@ class GenericRecordRuntimeServiceTest {
     private ArgumentCaptor<RecordStatusEntity> statusCaptor;
 
     @Captor
+    private ArgumentCaptor<AuditLogEntity> auditCaptor;
+
+    @Captor
     private ArgumentCaptor<DomainEventPayload> eventCaptor;
 
     private GenericRecordRuntimeService genericRecordRuntimeService;
@@ -103,7 +109,11 @@ class GenericRecordRuntimeServiceTest {
 
         GenericRuntimeRecordResponse response = genericRecordRuntimeService.createRecord(
                 "travel-planner",
-                new CreateGenericRuntimeRecordRequest(Map.of(
+                new CreateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of(
                         "name", "Trip to Japan",
                         "owner", "Martin",
                         "notes", "Spring travel planning",
@@ -111,21 +121,28 @@ class GenericRecordRuntimeServiceTest {
                         "startDate", "2026-09-10",
                         "link", "https://example.com/trip",
                         "category", "personal"
-                ))
+                        )
+                )
         );
 
         verify(recordRepository).save(recordCaptor.capture());
         verify(recordFieldValueRepository, org.mockito.Mockito.times(7)).save(fieldCaptor.capture());
         verify(recordStatusRepository).save(statusCaptor.capture());
-        verify(auditLogRepository).save(any(AuditLogEntity.class));
+        verify(auditLogRepository).save(auditCaptor.capture());
         verify(eventPublisher).publish(eventCaptor.capture());
 
         RecordEntity savedRecord = recordCaptor.getValue();
+        assertThat(savedRecord.getWorkspaceId()).isEqualTo(AUTH_WORKSPACE_ID);
+        assertThat(savedRecord.getModuleInstanceId()).isEqualTo(AUTH_MODULE_INSTANCE_ID);
         assertThat(savedRecord.getTemplateId()).isEqualTo("travel-planner");
         assertThat(savedRecord.getTemplateVersion()).isEqualTo(1);
         assertThat(savedRecord.getRecordType()).isEqualTo("travel-plan");
 
         assertThat(statusCaptor.getValue().getStatus()).isEqualTo("planned");
+        assertThat(statusCaptor.getValue().getActorId()).isEqualTo(AUTH_ACTOR_ID);
+        assertThat(auditCaptor.getValue().getWorkspaceId()).isEqualTo(AUTH_WORKSPACE_ID);
+        assertThat(auditCaptor.getValue().getModuleInstanceId()).isEqualTo(AUTH_MODULE_INSTANCE_ID);
+        assertThat(auditCaptor.getValue().getActorId()).isEqualTo(AUTH_ACTOR_ID);
         assertThat(response.templateId()).isEqualTo("travel-planner");
         assertThat(response.templateVersion()).isEqualTo(1);
         assertThat(response.recordType()).isEqualTo("travel-plan");
@@ -142,6 +159,9 @@ class GenericRecordRuntimeServiceTest {
                 .containsExactly("name", "owner", "notes", "startDate", "budget", "link", "category");
         assertThat(eventCaptor.getValue().eventType()).isEqualTo("runtime.record_created");
         assertThat(eventCaptor.getValue().templateId()).isEqualTo("travel-planner");
+        assertThat(eventCaptor.getValue().workspaceId()).isEqualTo(AUTH_WORKSPACE_ID);
+        assertThat(eventCaptor.getValue().moduleInstanceId()).isEqualTo(AUTH_MODULE_INSTANCE_ID);
+        assertThat(eventCaptor.getValue().actorId()).isEqualTo(AUTH_ACTOR_ID);
     }
 
     @Test
@@ -151,10 +171,15 @@ class GenericRecordRuntimeServiceTest {
 
         assertThatThrownBy(() -> genericRecordRuntimeService.createRecord(
                 "travel-planner",
-                new CreateGenericRuntimeRecordRequest(Map.of("name", "Trip to Japan"))
+                new CreateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan")
+                )
         ))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Only active templates can be used to create runtime records.");
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Template is not runtime-usable in its current lifecycle state.");
 
         verify(recordRepository, never()).save(any(RecordEntity.class));
     }
@@ -166,10 +191,15 @@ class GenericRecordRuntimeServiceTest {
 
         assertThatThrownBy(() -> genericRecordRuntimeService.createRecord(
                 "travel-planner",
-                new CreateGenericRuntimeRecordRequest(Map.of("name", "Trip to Japan"))
+                new CreateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan")
+                )
         ))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Only active templates can be used to create runtime records.");
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Template is not runtime-usable in its current lifecycle state.");
 
         verify(recordRepository, never()).save(any(RecordEntity.class));
     }
@@ -180,10 +210,15 @@ class GenericRecordRuntimeServiceTest {
 
         assertThatThrownBy(() -> genericRecordRuntimeService.createRecord(
                 "travel-planner",
-                new CreateGenericRuntimeRecordRequest(Map.of("owner", "Martin"))
+                new CreateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("owner", "Martin")
+                )
         ))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Required field is missing: name");
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Runtime record is missing required fields.");
 
         verify(recordRepository, never()).save(any(RecordEntity.class));
     }
@@ -194,10 +229,15 @@ class GenericRecordRuntimeServiceTest {
 
         assertThatThrownBy(() -> genericRecordRuntimeService.createRecord(
                 "travel-planner",
-                new CreateGenericRuntimeRecordRequest(Map.of("name", "Trip to Japan", "unknown", "value"))
+                new CreateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan", "unknown", "value")
+                )
         ))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Unsupported field for template: unknown");
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Runtime record contains unsupported fields.");
 
         verify(recordRepository, never()).save(any(RecordEntity.class));
     }
@@ -208,10 +248,15 @@ class GenericRecordRuntimeServiceTest {
 
         assertThatThrownBy(() -> genericRecordRuntimeService.createRecord(
                 "travel-planner",
-                new CreateGenericRuntimeRecordRequest(Map.of("name", "Trip to Japan", "budget", "not-a-number"))
+                new CreateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan", "budget", "not-a-number")
+                )
         ))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Invalid value for field budget of type number.");
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Runtime record contains invalid field values.");
 
         verify(recordRepository, never()).save(any(RecordEntity.class));
     }
@@ -223,10 +268,15 @@ class GenericRecordRuntimeServiceTest {
 
         assertThatThrownBy(() -> genericRecordRuntimeService.createRecord(
                 "missing",
-                new CreateGenericRuntimeRecordRequest(Map.of("name", "Trip to Japan"))
+                new CreateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan")
+                )
         ))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Template not found: missing");
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Template not found.");
 
         verify(recordRepository, never()).save(any(RecordEntity.class));
     }
@@ -235,14 +285,14 @@ class GenericRecordRuntimeServiceTest {
     void listRuntimeRecordsReturnsActiveTemplateRecordsNewestFirst() {
         stubActiveTemplate();
         when(recordRepository.findByWorkspaceIdAndModuleInstanceIdAndRecordTypeAndDeletedFalseOrderByCreatedAtDesc(
-                "workspace-default",
-                "template-travel-planner",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
                 "travel-plan"
         )).thenReturn(List.of(
                 new RecordEntity(
                         "record-new",
-                        "workspace-default",
-                        "template-travel-planner",
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
                         "travel-plan",
                         "travel-planner",
                         1,
@@ -255,8 +305,8 @@ class GenericRecordRuntimeServiceTest {
                 ),
                 new RecordEntity(
                         "record-old",
-                        "workspace-default",
-                        "template-travel-planner",
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
                         "travel-plan",
                         "travel-planner",
                         1,
@@ -275,11 +325,15 @@ class GenericRecordRuntimeServiceTest {
                 ));
         when(recordStatusRepository.findByRecordIdInOrderByChangedAtDesc(List.of("record-new", "record-old")))
                 .thenReturn(List.of(
-                        new RecordStatusEntity("status-1", "record-new", "booked", OffsetDateTime.parse("2026-05-13T11:05:00Z"), "system"),
-                        new RecordStatusEntity("status-2", "record-old", "planned", OffsetDateTime.parse("2026-05-13T09:05:00Z"), "system")
+                        new RecordStatusEntity("status-1", "record-new", "booked", OffsetDateTime.parse("2026-05-13T11:05:00Z"), AUTH_ACTOR_ID),
+                        new RecordStatusEntity("status-2", "record-old", "planned", OffsetDateTime.parse("2026-05-13T09:05:00Z"), AUTH_ACTOR_ID)
                 ));
 
-        List<GenericRuntimeRecordSummaryResponse> response = genericRecordRuntimeService.listRecords("travel-planner");
+        List<GenericRuntimeRecordSummaryResponse> response = genericRecordRuntimeService.listRecords(
+                "travel-planner",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID
+        );
 
         assertThat(response)
                 .extracting(GenericRuntimeRecordSummaryResponse::publicId)
@@ -293,9 +347,13 @@ class GenericRecordRuntimeServiceTest {
         when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
                 .thenReturn(Optional.of(templateDefinition("travel-planner", "draft", false)));
 
-        assertThatThrownBy(() -> genericRecordRuntimeService.listRecords("travel-planner"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Only active templates can be used to create runtime records.");
+        assertThatThrownBy(() -> genericRecordRuntimeService.listRecords(
+                "travel-planner",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Template is not runtime-usable in its current lifecycle state.");
     }
 
     @Test
@@ -303,24 +361,28 @@ class GenericRecordRuntimeServiceTest {
         when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
                 .thenReturn(Optional.of(templateDefinition("travel-planner", "archived", false)));
 
-        assertThatThrownBy(() -> genericRecordRuntimeService.listRecords("travel-planner"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Only active templates can be used to create runtime records.");
+        assertThatThrownBy(() -> genericRecordRuntimeService.listRecords(
+                "travel-planner",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Template is not runtime-usable in its current lifecycle state.");
     }
 
     @Test
     void getRuntimeRecordReturnsActiveTemplateRecordDetail() {
         stubActiveTemplate();
         when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
-                "workspace-default",
-                "template-travel-planner",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
                 "travel-planner",
                 "REC-200"
         )).thenReturn(Optional.of(
                 new RecordEntity(
                         "record-new",
-                        "workspace-default",
-                        "template-travel-planner",
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
                         "travel-plan",
                         "travel-planner",
                         1,
@@ -339,10 +401,15 @@ class GenericRecordRuntimeServiceTest {
                 ));
         when(recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc("record-new"))
                 .thenReturn(Optional.of(
-                        new RecordStatusEntity("status-1", "record-new", "booked", OffsetDateTime.parse("2026-05-13T11:05:00Z"), "system")
+                        new RecordStatusEntity("status-1", "record-new", "booked", OffsetDateTime.parse("2026-05-13T11:05:00Z"), AUTH_ACTOR_ID)
                 ));
 
-        GenericRuntimeRecordSummaryResponse response = genericRecordRuntimeService.getRecord("travel-planner", "REC-200");
+        GenericRuntimeRecordSummaryResponse response = genericRecordRuntimeService.getRecord(
+                "travel-planner",
+                "REC-200",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID
+        );
 
         assertThat(response.publicId()).isEqualTo("REC-200");
         assertThat(response.templateId()).isEqualTo("travel-planner");
@@ -354,30 +421,40 @@ class GenericRecordRuntimeServiceTest {
     void getRuntimeRecordRejectsMissingRecord() {
         stubActiveTemplate();
         when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
-                "workspace-default",
-                "template-travel-planner",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
                 "travel-planner",
                 "REC-404"
         )).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord("travel-planner", "REC-404"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Runtime record not found: REC-404");
+        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord(
+                "travel-planner",
+                "REC-404",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Runtime record not found.");
     }
 
     @Test
     void getRuntimeRecordRejectsMismatchedTemplateAndPublicId() {
         stubActiveTemplate();
         when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
-                "workspace-default",
-                "template-travel-planner",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
                 "travel-planner",
                 "REC-999"
         )).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord("travel-planner", "REC-999"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Runtime record not found: REC-999");
+        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord(
+                "travel-planner",
+                "REC-999",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Runtime record not found.");
     }
 
     @Test
@@ -385,9 +462,14 @@ class GenericRecordRuntimeServiceTest {
         when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
                 .thenReturn(Optional.of(templateDefinition("travel-planner", "draft", false)));
 
-        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord("travel-planner", "REC-200"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Only active templates can be used to create runtime records.");
+        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord(
+                "travel-planner",
+                "REC-200",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Template is not runtime-usable in its current lifecycle state.");
     }
 
     @Test
@@ -395,9 +477,14 @@ class GenericRecordRuntimeServiceTest {
         when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
                 .thenReturn(Optional.of(templateDefinition("travel-planner", "archived", false)));
 
-        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord("travel-planner", "REC-200"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Only active templates can be used to create runtime records.");
+        assertThatThrownBy(() -> genericRecordRuntimeService.getRecord(
+                "travel-planner",
+                "REC-200",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .hasMessageContaining("Template is not runtime-usable in its current lifecycle state.");
     }
 
     private void stubActiveTemplate() {

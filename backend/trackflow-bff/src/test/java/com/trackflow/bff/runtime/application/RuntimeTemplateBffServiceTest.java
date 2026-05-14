@@ -2,6 +2,9 @@ package com.trackflow.bff.runtime.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -10,6 +13,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContext;
+import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContextResolver;
 import com.trackflow.bff.runtime.api.CreateRuntimeRecordRequest;
 import com.trackflow.bff.runtime.api.RuntimeRecordListResponse;
 import com.trackflow.bff.runtime.api.RuntimeRecordResponse;
@@ -24,14 +29,23 @@ import org.springframework.web.client.RestClient;
 
 class RuntimeTemplateBffServiceTest {
 
+    private static final AuthenticatedRuntimeContext AUTHENTICATED_RUNTIME_CONTEXT =
+            new AuthenticatedRuntimeContext("user-001", "workspace-123", "module-456", "travel-planner");
+
     private MockRestServiceServer server;
     private RuntimeTemplateBffService runtimeTemplateBffService;
+    private AuthenticatedRuntimeContextResolver runtimeContextResolver;
 
     @BeforeEach
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        runtimeTemplateBffService = new RuntimeTemplateBffService(builder, "http://localhost:8096");
+        runtimeContextResolver = mock(AuthenticatedRuntimeContextResolver.class);
+        when(runtimeContextResolver.resolve("travel-planner")).thenReturn(AUTHENTICATED_RUNTIME_CONTEXT);
+        when(runtimeContextResolver.resolve("missing")).thenReturn(
+                new AuthenticatedRuntimeContext("user-001", "workspace-123", "module-456", "missing")
+        );
+        runtimeTemplateBffService = new RuntimeTemplateBffService(builder, runtimeContextResolver, "http://localhost:8096");
     }
 
     @Test
@@ -40,6 +54,9 @@ class RuntimeTemplateBffServiceTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().json("""
                         {
+                          "workspaceId": "workspace-123",
+                          "moduleInstanceId": "module-456",
+                          "actorId": "user-001",
                           "fieldValues": {
                             "name": "Trip to Japan",
                             "owner": "Martin"
@@ -71,12 +88,13 @@ class RuntimeTemplateBffServiceTest {
         assertThat(response.templateId()).isEqualTo("travel-planner");
         assertThat(response.recordType()).isEqualTo("travel-plan");
         assertThat(response.fieldValues()).containsEntry("name", "Trip to Japan");
+        verify(runtimeContextResolver).resolve("travel-planner");
         server.verify();
     }
 
     @Test
     void listRecordsProxiesBackendRuntimeList() {
-        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records"))
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records?workspaceId=workspace-123&moduleInstanceId=module-456"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
                         {
@@ -100,12 +118,13 @@ class RuntimeTemplateBffServiceTest {
 
         assertThat(response.records()).hasSize(1);
         assertThat(response.records().getFirst().publicId()).isEqualTo("REC-200");
+        verify(runtimeContextResolver).resolve("travel-planner");
         server.verify();
     }
 
     @Test
     void getRecordProxiesBackendRuntimeDetail() {
-        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-200"))
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-200?workspaceId=workspace-123&moduleInstanceId=module-456"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
                         {
@@ -126,6 +145,7 @@ class RuntimeTemplateBffServiceTest {
 
         assertThat(response.publicId()).isEqualTo("REC-200");
         assertThat(response.fieldValues()).containsEntry("owner", "Martin");
+        verify(runtimeContextResolver).resolve("travel-planner");
         server.verify();
     }
 
@@ -150,10 +170,16 @@ class RuntimeTemplateBffServiceTest {
 
     @Test
     void missingRuntimeRecordIsMappedCleanly() {
-        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-404"))
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-404?workspaceId=workspace-123&moduleInstanceId=module-456"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND)
-                        .body("{\"detail\":\"Runtime record not found: REC-404\"}")
+                        .body("""
+                                {
+                                  "code": "runtime_record_not_found",
+                                  "message": "Runtime record not found.",
+                                  "fieldErrors": []
+                                }
+                                """)
                         .contentType(MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> runtimeTemplateBffService.getRecord("travel-planner", "REC-404"))
@@ -169,10 +195,16 @@ class RuntimeTemplateBffServiceTest {
 
     @Test
     void missingTemplateForDetailIsMappedCleanly() {
-        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/missing/records/REC-404"))
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/missing/records/REC-404?workspaceId=workspace-123&moduleInstanceId=module-456"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND)
-                        .body("{\"detail\":\"Template not found: missing\"}")
+                        .body("""
+                                {
+                                  "code": "template_not_found",
+                                  "message": "Template not found.",
+                                  "fieldErrors": []
+                                }
+                                """)
                         .contentType(MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> runtimeTemplateBffService.getRecord("missing", "REC-404"))
@@ -207,7 +239,7 @@ class RuntimeTemplateBffServiceTest {
 
     @Test
     void listDraftOrArchivedTemplateRejectionIsMappedAsRuntimeLifecycleConflict() {
-        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records"))
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records?workspaceId=workspace-123&moduleInstanceId=module-456"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withStatus(HttpStatus.CONFLICT));
 
@@ -223,9 +255,19 @@ class RuntimeTemplateBffServiceTest {
     }
 
     @Test
-    void validationFailuresAreMappedAsRuntimeValidationErrors() {
+    void validationFailuresPreserveBackendRuntimeFieldErrors() {
         server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records"))
-                .andRespond(withBadRequest());
+                .andRespond(withBadRequest()
+                        .body("""
+                                {
+                                  "code": "runtime_required_field_missing",
+                                  "message": "Runtime record is missing required fields.",
+                                  "fieldErrors": [
+                                    {"field": "name", "message": "Name is required."}
+                                  ]
+                                }
+                                """)
+                        .contentType(MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> runtimeTemplateBffService.createRecord(
                 "travel-planner",
@@ -235,7 +277,10 @@ class RuntimeTemplateBffServiceTest {
                 .satisfies(error -> {
                     RuntimeApiException exception = (RuntimeApiException) error;
                     assertThat(exception.status()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(exception.code()).isEqualTo("validation_error");
+                    assertThat(exception.code()).isEqualTo("runtime_required_field_missing");
+                    assertThat(exception.fieldErrors()).hasSize(1);
+                    assertThat(exception.fieldErrors().getFirst().field()).isEqualTo("name");
+                    assertThat(exception.fieldErrors().getFirst().message()).isEqualTo("Name is required.");
                 });
 
         server.verify();

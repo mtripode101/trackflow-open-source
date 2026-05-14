@@ -112,7 +112,27 @@ describe("RuntimeFormPage", () => {
     );
   });
 
-  test("shows backend validation errors cleanly", async () => {
+  test("shows backend validation field errors next to inputs", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    createRuntimeRecordMock.mockRejectedValue(
+      new ApiError("Runtime record is missing required fields.", 400, "runtime_required_field_missing", [
+        { field: "destination", message: "Destination is required." },
+      ]),
+    );
+
+    renderRuntimeFormPage();
+
+    await waitFor(() => expect(screen.getByLabelText("Destination *")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Destination *"), {
+      target: { value: "Buenos Aires" },
+    });
+    fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
+
+    expect(await screen.findByText("Destination is required.")).toBeInTheDocument();
+    expect(screen.queryByText("Runtime record is missing required fields.")).not.toBeInTheDocument();
+  });
+
+  test("keeps backend general validation errors visible", async () => {
     fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
     createRuntimeRecordMock.mockRejectedValue(
       new ApiError("Runtime record request failed validation.", 400, "validation_error"),

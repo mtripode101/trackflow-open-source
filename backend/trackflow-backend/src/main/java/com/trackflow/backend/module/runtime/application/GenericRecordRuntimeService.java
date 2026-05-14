@@ -9,7 +9,12 @@ public interface GenericRecordRuntimeService {
 
     GenericRuntimeRecordResponse createRecord(String templateId, CreateGenericRuntimeRecordRequest request);
 
-    List<GenericRuntimeRecordSummaryResponse> listRecords(String templateId);
+    List<GenericRuntimeRecordSummaryResponse> listRecords(String templateId, String workspaceId, String moduleInstanceId);
 
-    GenericRuntimeRecordSummaryResponse getRecord(String templateId, String publicId);
+    GenericRuntimeRecordSummaryResponse getRecord(
+            String templateId,
+            String publicId,
+            String workspaceId,
+            String moduleInstanceId
+    );
 }

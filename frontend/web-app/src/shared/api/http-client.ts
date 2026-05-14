@@ -1,10 +1,16 @@
 type UnauthorizedHandler = () => void;
 
+export type ApiFieldError = {
+  field: string;
+  message: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
     public readonly code?: string,
+    public readonly fieldErrors: ApiFieldError[] = [],
   ) {
     super(message);
     this.name = "ApiError";
@@ -58,7 +64,7 @@ export async function readJson<T>(response: Response, fallbackMessage: string): 
   }
 
   const payload = await extractApiError(response, fallbackMessage);
-  throw new ApiError(payload.message, response.status, payload.code);
+  throw new ApiError(payload.message, response.status, payload.code, payload.fieldErrors);
 }
 
 export function isApiErrorWithStatus(error: unknown, status: number) {
@@ -68,7 +74,7 @@ export function isApiErrorWithStatus(error: unknown, status: number) {
 async function extractApiError(
   response: Response,
   fallbackMessage: string,
-): Promise<{ message: string; code?: string }> {
+): Promise<{ message: string; code?: string; fieldErrors: ApiFieldError[] }> {
   const contentType = response.headers.get("content-type") ?? "";
 
   if (contentType.includes("application/json")) {
@@ -76,22 +82,17 @@ async function extractApiError(
       code?: string;
       error?: string;
       message?: string;
-      fieldErrors?: Array<{ field: string; message: string }>;
+      fieldErrors?: ApiFieldError[];
     };
-
-    if (payload.fieldErrors && payload.fieldErrors.length > 0) {
-      return {
-        code: payload.code ?? payload.error,
-        message: payload.fieldErrors.map((fieldError) => `${fieldError.field}: ${fieldError.message}`).join(" | "),
-      };
-    }
+    const fieldErrors = payload.fieldErrors ?? [];
 
     return {
       code: payload.code ?? payload.error,
       message: payload.message ?? payload.error ?? fallbackMessage,
+      fieldErrors,
     };
   }
 
   const text = await response.text();
-  return { message: text || fallbackMessage };
+  return { message: text || fallbackMessage, fieldErrors: [] };
 }

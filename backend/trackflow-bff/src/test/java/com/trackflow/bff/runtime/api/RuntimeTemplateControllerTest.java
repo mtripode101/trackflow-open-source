@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import com.trackflow.bff.api.ApiFieldErrorResponse;
+import com.trackflow.bff.runtime.application.RuntimeApiException;
 import com.trackflow.bff.runtime.application.RuntimeTemplateBffService;
 import java.time.OffsetDateTime;
 import java.util.Map;
@@ -15,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -104,4 +107,28 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.fieldValues.name").value("Trip to Japan"))
                 .andExpect(jsonPath("$.recordId").doesNotExist());
     }
+    @Test
+    void createRecordValidationErrorReturnsFieldErrors() throws Exception {
+        given(runtimeTemplateBffService.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
+                .willThrow(new RuntimeApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "runtime_required_field_missing",
+                        "Runtime record is missing required fields.",
+                        List.of(new ApiFieldErrorResponse("destination", "Destination is required."))
+                ));
+
+        mockMvc.perform(post("/api/v1/runtime/templates/travel-planner/records")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fieldValues": {}
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("runtime_required_field_missing"))
+                .andExpect(jsonPath("$.message").value("Runtime record is missing required fields."))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("destination"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("Destination is required."));
+    }
+
 }

@@ -6,6 +6,8 @@ import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeRecordReques
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
 import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeService;
+import com.trackflow.backend.module.runtime.application.RuntimeApiException;
+import com.trackflow.backend.module.runtime.application.RuntimeFieldError;
 import com.trackflow.backend.module.runtime.application.TemplateDefinitionValidationService;
 import com.trackflow.backend.module.runtime.application.TemplateLifecycleStatus;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;
@@ -37,14 +39,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeService {
 
     private static final String SOURCE_SERVICE = "trackflow-backend";
-    private static final String DEFAULT_WORKSPACE_ID = "workspace-default";
-    private static final String DEFAULT_ACTOR_ID = "system";
 
     private final TemplateDefinitionRepository templateDefinitionRepository;
     private final TemplateFieldRepository templateFieldRepository;
@@ -93,17 +92,22 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 request == null ? Map.of() : request.fieldValues(),
                 templateFields
         );
+        String workspaceId = requireNonBlank(request == null ? null : request.workspaceId(), "workspaceId is required.");
+        String moduleInstanceId = requireNonBlank(
+                request == null ? null : request.moduleInstanceId(),
+                "moduleInstanceId is required."
+        );
+        String actorId = requireNonBlank(request == null ? null : request.actorId(), "actorId is required.");
 
         OffsetDateTime now = OffsetDateTime.now();
         String recordId = UUID.randomUUID().toString();
         String publicId = "REC-" + Math.abs(UUID.randomUUID().hashCode());
-        String moduleInstanceId = runtimeModuleInstanceId(templateDefinition.getTemplateId());
         String correlationId = "corr-" + recordId;
         String title = buildTitle(templateDefinition, normalizedFieldValues);
 
         RecordEntity record = new RecordEntity(
                 recordId,
-                DEFAULT_WORKSPACE_ID,
+                workspaceId,
                 moduleInstanceId,
                 templateDefinition.getRecordType(),
                 templateDefinition.getTemplateId(),
@@ -132,16 +136,16 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 recordId,
                 templateDefinition.getInitialStatus(),
                 now,
-                DEFAULT_ACTOR_ID
+                actorId
         ));
 
         auditLogRepository.save(new AuditLogEntity(
                 UUID.randomUUID().toString(),
-                DEFAULT_WORKSPACE_ID,
+                workspaceId,
                 moduleInstanceId,
                 recordId,
                 "runtime.record_created",
-                DEFAULT_ACTOR_ID,
+                actorId,
                 correlationId,
                 "Runtime record created from template " + templateDefinition.getTemplateId() + ".",
                 now
@@ -160,14 +164,14 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 1,
                 now,
                 SOURCE_SERVICE,
-                DEFAULT_WORKSPACE_ID,
+                workspaceId,
                 moduleInstanceId,
                 recordId,
                 templateDefinition.getRecordType(),
                 correlationId,
                 "cmd-" + recordId,
                 templateDefinition.getTemplateId(),
-                DEFAULT_ACTOR_ID,
+                actorId,
                 payload
         ));
 
@@ -184,7 +188,11 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
     }
 
     @Override
-    public List<GenericRuntimeRecordSummaryResponse> listRecords(String templateId) {
+    public List<GenericRuntimeRecordSummaryResponse> listRecords(
+            String templateId,
+            String workspaceId,
+            String moduleInstanceId
+    ) {
         TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplate(templateId);
         List<TemplateFieldEntity> templateFields = templateFieldRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
@@ -193,10 +201,13 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
 
         validatePersistedTemplate(templateDefinition, templateFields, templateStatuses);
 
+        String resolvedWorkspaceId = requireNonBlank(workspaceId, "workspaceId is required.");
+        String resolvedModuleInstanceId = requireNonBlank(moduleInstanceId, "moduleInstanceId is required.");
+
         List<RecordEntity> records = recordRepository
                 .findByWorkspaceIdAndModuleInstanceIdAndRecordTypeAndDeletedFalseOrderByCreatedAtDesc(
-                        DEFAULT_WORKSPACE_ID,
-                        runtimeModuleInstanceId(templateDefinition.getTemplateId()),
+                        resolvedWorkspaceId,
+                        resolvedModuleInstanceId,
                         templateDefinition.getRecordType()
                 );
 
@@ -240,7 +251,12 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
     }
 
     @Override
-    public GenericRuntimeRecordSummaryResponse getRecord(String templateId, String publicId) {
+    public GenericRuntimeRecordSummaryResponse getRecord(
+            String templateId,
+            String publicId,
+            String workspaceId,
+            String moduleInstanceId
+    ) {
         TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplate(templateId);
         List<TemplateFieldEntity> templateFields = templateFieldRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
@@ -250,19 +266,23 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         validatePersistedTemplate(templateDefinition, templateFields, templateStatuses);
 
         if (publicId == null || publicId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "publicId is required.");
+            throw badRequest("runtime_request_invalid", "publicId is required.", "publicId", "publicId is required.");
         }
+
+        String resolvedWorkspaceId = requireNonBlank(workspaceId, "workspaceId is required.");
+        String resolvedModuleInstanceId = requireNonBlank(moduleInstanceId, "moduleInstanceId is required.");
 
         RecordEntity record = recordRepository
                 .findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
-                        DEFAULT_WORKSPACE_ID,
-                        runtimeModuleInstanceId(templateDefinition.getTemplateId()),
+                        resolvedWorkspaceId,
+                        resolvedModuleInstanceId,
                         templateDefinition.getTemplateId(),
                         publicId.trim()
                 )
-                .orElseThrow(() -> new ResponseStatusException(
+                .orElseThrow(() -> new RuntimeApiException(
                         HttpStatus.NOT_FOUND,
-                        "Runtime record not found: " + publicId
+                        "runtime_record_not_found",
+                        "Runtime record not found."
                 ));
 
         Map<String, String> fieldValues = recordFieldValueRepository.findByRecordIdIn(List.of(record.getId()))
@@ -291,20 +311,21 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
 
     private TemplateDefinitionEntity loadActiveRuntimeTemplate(String templateId) {
         if (templateId == null || templateId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "templateId is required.");
+            throw badRequest("runtime_request_invalid", "templateId is required.", "templateId", "templateId is required.");
         }
 
         TemplateDefinitionEntity templateDefinition = templateDefinitionRepository
                 .findFirstByTemplateIdOrderByTemplateVersionDesc(templateId.trim())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Template not found: " + templateId));
+                .orElseThrow(() -> new RuntimeApiException(HttpStatus.NOT_FOUND, "template_not_found", "Template not found."));
 
         TemplateLifecycleStatus lifecycleStatus =
                 TemplateLifecycleStatus.fromPersistenceValue(templateDefinition.getLifecycleStatus());
 
         if (lifecycleStatus != TemplateLifecycleStatus.ACTIVE || !templateDefinition.isActive()) {
-            throw new ResponseStatusException(
+            throw new RuntimeApiException(
                     HttpStatus.CONFLICT,
-                    "Only active templates can be used to create runtime records."
+                    "template_not_runtime_usable",
+                    "Template is not runtime-usable in its current lifecycle state."
             );
         }
 
@@ -319,10 +340,10 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         try {
             templateDefinitionValidationService.validate(templateDefinition, fields, statuses);
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            throw new ResponseStatusException(
+            throw new RuntimeApiException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Persisted template metadata is invalid for template: " + templateDefinition.getTemplateId(),
-                    exception
+                    "runtime_template_metadata_invalid",
+                    "Persisted template metadata is invalid for runtime use."
             );
         }
     }
@@ -338,7 +359,12 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
 
         for (String suppliedField : fieldValues.keySet()) {
             if (!fieldsByKey.containsKey(suppliedField)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported field for template: " + suppliedField);
+                throw badRequest(
+                        "runtime_unsupported_field",
+                        "Runtime record contains unsupported fields.",
+                        suppliedField,
+                        "Unsupported field for this template."
+                );
             }
         }
 
@@ -346,7 +372,12 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
             Object rawValue = fieldValues.get(field.getFieldKey());
 
             if (field.isRequired() && isBlankValue(rawValue)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Required field is missing: " + field.getFieldKey());
+                throw badRequest(
+                        "runtime_required_field_missing",
+                        "Runtime record is missing required fields.",
+                        field.getFieldKey(),
+                        field.getLabel() + " is required."
+                );
             }
 
             if (isBlankValue(rawValue)) {
@@ -369,9 +400,10 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
             case "url" -> normalizeUrl(field, rawValue);
             case "date" -> normalizeDate(field, rawValue);
             case "number" -> normalizeNumber(field, rawValue);
-            default -> throw new ResponseStatusException(
+            default -> throw new RuntimeApiException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Persisted template field type is unsupported: " + field.getFieldType()
+                    "runtime_template_metadata_invalid",
+                    "Persisted template metadata is invalid for runtime use."
             );
         };
     }
@@ -425,10 +457,21 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         throw invalidType(field);
     }
 
-    private ResponseStatusException invalidType(TemplateFieldEntity field) {
-        return new ResponseStatusException(
+    private RuntimeApiException invalidType(TemplateFieldEntity field) {
+        return badRequest(
+                "runtime_invalid_field_value",
+                "Runtime record contains invalid field values.",
+                field.getFieldKey(),
+                "Invalid value for field type " + field.getFieldType() + "."
+        );
+    }
+
+    private RuntimeApiException badRequest(String code, String message, String field, String fieldMessage) {
+        return new RuntimeApiException(
                 HttpStatus.BAD_REQUEST,
-                "Invalid value for field " + field.getFieldKey() + " of type " + field.getFieldType() + "."
+                code,
+                message,
+                List.of(new RuntimeFieldError(field, fieldMessage))
         );
     }
 
@@ -439,7 +482,11 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 .orElse(templateDefinition.getName() + " record");
     }
 
-    private String runtimeModuleInstanceId(String templateId) {
-        return "template-" + templateId;
+    private String requireNonBlank(String value, String message) {
+        if (value == null || value.isBlank()) {
+            throw badRequest("runtime_request_invalid", message, message.split(" ")[0], message);
+        }
+
+        return value.trim();
     }
 }
