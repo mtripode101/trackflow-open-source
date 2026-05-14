@@ -114,6 +114,8 @@ class ApplicationServiceTest {
         assertThat(ReflectionTestUtils.getField(savedRecord, "workspaceId")).isEqualTo("ws-001");
         assertThat(ReflectionTestUtils.getField(savedRecord, "moduleInstanceId")).isEqualTo("mod-001");
         assertThat(ReflectionTestUtils.getField(savedRecord, "recordType")).isEqualTo("application");
+        assertThat(ReflectionTestUtils.getField(savedRecord, "templateId")).isEqualTo("job-search");
+        assertThat(ReflectionTestUtils.getField(savedRecord, "templateVersion")).isEqualTo(1);
         assertThat(ReflectionTestUtils.getField(savedRecord, "title")).isEqualTo("Backend Engineer @ Acme");
 
         List<RecordFieldValueEntity> savedFields = fieldCaptor.getAllValues();

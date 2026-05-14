@@ -57,6 +57,41 @@ export function TemplateDetailPage() {
             <span style={{ color: "#64748b", fontSize: "0.9rem" }}>
               Template ID: {templateQuery.data.templateId}
             </span>
+            {templateQuery.data.lifecycleStatus === "active" ? (
+              <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+                <Link
+                  to={`/app/runtime/templates/${templateQuery.data.templateId}`}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    borderRadius: 999,
+                    border: "1px solid #cbd5e1",
+                    color: "#0f172a",
+                    padding: "0.65rem 0.95rem",
+                    textDecoration: "none",
+                    fontWeight: 700,
+                    backgroundColor: "#ffffff",
+                  }}
+                >
+                  View runtime records
+                </Link>
+                <Link
+                  to={`/app/runtime/templates/${templateQuery.data.templateId}/create`}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    borderRadius: 999,
+                    backgroundColor: "#0f766e",
+                    color: "#ffffff",
+                    padding: "0.65rem 0.95rem",
+                    textDecoration: "none",
+                    fontWeight: 700,
+                  }}
+                >
+                  Create runtime record
+                </Link>
+              </div>
+            ) : null}
           </header>
 
           <section style={panelStyle}>

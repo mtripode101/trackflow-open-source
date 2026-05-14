@@ -4,6 +4,7 @@ import com.trackflow.bff.api.ApiErrorResponse;
 import com.trackflow.bff.api.ApiFieldErrorResponse;
 import com.trackflow.bff.auth.application.AuthConflictException;
 import com.trackflow.bff.auth.application.AuthenticationFailedException;
+import com.trackflow.bff.runtime.application.RuntimeApiException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -63,6 +64,15 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiErrorResponse(
                 "conflict",
                 "Template already exists or cannot be changed in the current lifecycle state.",
+                List.of()
+        ));
+    }
+
+    @ExceptionHandler(RuntimeApiException.class)
+    public ResponseEntity<ApiErrorResponse> handleRuntimeApi(RuntimeApiException exception) {
+        return ResponseEntity.status(exception.status()).body(new ApiErrorResponse(
+                exception.code(),
+                exception.getMessage(),
                 List.of()
         ));
     }
