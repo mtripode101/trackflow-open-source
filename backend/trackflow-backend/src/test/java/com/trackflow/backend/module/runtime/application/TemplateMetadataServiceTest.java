@@ -9,6 +9,8 @@ import com.trackflow.backend.module.runtime.application.impl.TemplateMetadataSer
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusRepository;
@@ -32,6 +34,9 @@ class TemplateMetadataServiceTest {
 
     @Mock
     private TemplateFieldRepository templateFieldRepository;
+
+    @Mock
+    private TemplateFieldOptionRepository templateFieldOptionRepository;
 
     @Mock
     private TemplateStatusRepository templateStatusRepository;
@@ -78,6 +83,44 @@ class TemplateMetadataServiceTest {
         assertThat(template.statuses())
                 .extracting(TemplateStatusMetadata::value)
                 .containsExactly("saved", "applied", "interview", "offer", "rejected");
+    }
+
+    @Test
+    void selectFieldTemplateReturnsConfiguredOptions() {
+        service = createService();
+        when(templateDefinitionRepository.findFirstByTemplateIdAndLifecycleStatusAndActiveTrueOrderByTemplateVersionDesc(
+                "travel-planner",
+                "active"
+        )).thenReturn(Optional.of(activeDefinition(
+                "tpl-travel-planner-v1",
+                "travel-planner",
+                "Travel Planner",
+                "Plan trips with a runtime-safe select field.",
+                "trip",
+                "planning",
+                LocalDateTime.parse("2026-05-11T10:17:00")
+        )));
+        List<TemplateFieldEntity> fields = List.of(
+                new TemplateFieldEntity("field-destination", "tpl-travel-planner-v1", "destination", "Destination", "text", true, 1),
+                new TemplateFieldEntity("field-phase", "tpl-travel-planner-v1", "phase", "Phase", "select", true, 2)
+        );
+        stubDefinitionDetails("tpl-travel-planner-v1", fields, List.of(
+                new TemplateStatusEntity("status-planning", "tpl-travel-planner-v1", "planning", "Planning", 1)
+        ));
+        when(templateFieldOptionRepository.findByTemplateFieldIdInOrderByDisplayOrderAsc(List.of("field-destination", "field-phase")))
+                .thenReturn(List.of(
+                        new TemplateFieldOptionEntity("option-phase-planning", "field-phase", "planning", "Planning", 1),
+                        new TemplateFieldOptionEntity("option-phase-booked", "field-phase", "booked", "Booked", 2)
+                ));
+
+        TemplateMetadata template = service.getTemplate("travel-planner");
+
+        assertThat(template.fields())
+                .filteredOn(field -> field.key().equals("phase"))
+                .singleElement()
+                .satisfies(field -> assertThat(field.options())
+                        .extracting(TemplateFieldOptionMetadata::value)
+                        .containsExactly("planning", "booked"));
     }
 
     @Test
@@ -209,6 +252,7 @@ class TemplateMetadataServiceTest {
         return new TemplateMetadataServiceImpl(
                 templateDefinitionRepository,
                 templateFieldRepository,
+                templateFieldOptionRepository,
                 templateStatusRepository,
                 VALIDATION_SERVICE
         );
@@ -253,6 +297,9 @@ class TemplateMetadataServiceTest {
     ) {
         when(templateFieldRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinitionId))
                 .thenReturn(fields);
+        when(templateFieldOptionRepository.findByTemplateFieldIdInOrderByDisplayOrderAsc(
+                fields.stream().map(TemplateFieldEntity::getId).toList()
+        )).thenReturn(List.of());
         when(templateStatusRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinitionId))
                 .thenReturn(statuses);
     }

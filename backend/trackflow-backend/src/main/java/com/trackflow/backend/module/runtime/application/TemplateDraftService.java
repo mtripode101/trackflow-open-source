@@ -1,7 +1,9 @@
 package com.trackflow.backend.module.runtime.application;
 
 import com.trackflow.backend.module.runtime.api.CreateTemplateDraftFieldRequest;
+import com.trackflow.backend.module.runtime.api.CreateTemplateDraftFieldOptionRequest;
 import com.trackflow.backend.module.runtime.api.CreateTemplateDraftRequest;
+import com.trackflow.backend.module.runtime.api.TemplateDraftFieldOptionResponse;
 import com.trackflow.backend.module.runtime.api.CreateTemplateDraftStatusRequest;
 import com.trackflow.backend.module.runtime.api.TemplateDraftFieldResponse;
 import com.trackflow.backend.module.runtime.api.TemplateDraftResponse;
@@ -9,11 +11,15 @@ import com.trackflow.backend.module.runtime.api.TemplateDraftStatusResponse;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusRepository;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,17 +33,20 @@ public class TemplateDraftService {
 
     private final TemplateDefinitionRepository templateDefinitionRepository;
     private final TemplateFieldRepository templateFieldRepository;
+    private final TemplateFieldOptionRepository templateFieldOptionRepository;
     private final TemplateStatusRepository templateStatusRepository;
     private final TemplateDefinitionValidationService templateDefinitionValidationService;
 
     public TemplateDraftService(
             TemplateDefinitionRepository templateDefinitionRepository,
             TemplateFieldRepository templateFieldRepository,
+            TemplateFieldOptionRepository templateFieldOptionRepository,
             TemplateStatusRepository templateStatusRepository,
             TemplateDefinitionValidationService templateDefinitionValidationService
     ) {
         this.templateDefinitionRepository = templateDefinitionRepository;
         this.templateFieldRepository = templateFieldRepository;
+        this.templateFieldOptionRepository = templateFieldOptionRepository;
         this.templateStatusRepository = templateStatusRepository;
         this.templateDefinitionValidationService = templateDefinitionValidationService;
     }
@@ -69,19 +78,21 @@ public class TemplateDraftService {
         );
 
         List<TemplateFieldEntity> fields = mapDraftFields(draftDefinition.getId(), request.fields());
+        List<TemplateFieldOptionEntity> fieldOptions = mapDraftFieldOptions(fields, request.fields());
         List<TemplateStatusEntity> statuses = mapDraftStatuses(draftDefinition.getId(), request.statuses());
 
         try {
-            templateDefinitionValidationService.validateDraft(draftDefinition, fields, statuses);
+            templateDefinitionValidationService.validateDraft(draftDefinition, fields, statuses, fieldOptions);
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage(), exception);
         }
 
         templateDefinitionRepository.save(draftDefinition);
         templateFieldRepository.saveAll(fields);
+        templateFieldOptionRepository.saveAll(fieldOptions);
         templateStatusRepository.saveAll(statuses);
 
-        return toDraftResponse(draftDefinition, fields, statuses);
+        return toDraftResponse(draftDefinition, fields, fieldOptions, statuses);
     }
 
     @Transactional(readOnly = true)
@@ -95,11 +106,12 @@ public class TemplateDraftService {
 
         List<TemplateFieldEntity> fields = templateFieldRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(definition.getId());
+        List<TemplateFieldOptionEntity> fieldOptions = loadFieldOptions(fields);
         List<TemplateStatusEntity> statuses = templateStatusRepository
                 .findByTemplateDefinitionIdOrderByDisplayOrderAsc(definition.getId());
 
         try {
-            templateDefinitionValidationService.validateDraft(definition, fields, statuses);
+            templateDefinitionValidationService.validateDraft(definition, fields, statuses, fieldOptions);
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
@@ -108,7 +120,7 @@ public class TemplateDraftService {
             );
         }
 
-        return toDraftResponse(definition, fields, statuses);
+        return toDraftResponse(definition, fields, fieldOptions, statuses);
     }
 
     @Transactional
@@ -148,23 +160,30 @@ public class TemplateDraftService {
         );
 
         List<TemplateFieldEntity> fields = mapDraftFields(updatedDefinition.getId(), request.fields());
+        List<TemplateFieldOptionEntity> fieldOptions = mapDraftFieldOptions(fields, request.fields());
         List<TemplateStatusEntity> statuses = mapDraftStatuses(updatedDefinition.getId(), request.statuses());
 
         try {
-            templateDefinitionValidationService.validateDraft(updatedDefinition, fields, statuses);
+            templateDefinitionValidationService.validateDraft(updatedDefinition, fields, statuses, fieldOptions);
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage(), exception);
         }
 
         templateDefinitionRepository.save(updatedDefinition);
+        List<String> fieldIds = existingFieldIds(updatedDefinition.getId());
+        if (!fieldIds.isEmpty()) {
+            templateFieldOptionRepository.deleteByTemplateFieldIdIn(fieldIds);
+            templateFieldOptionRepository.flush();
+        }
         templateFieldRepository.deleteByTemplateDefinitionId(updatedDefinition.getId());
         templateFieldRepository.flush();
         templateStatusRepository.deleteByTemplateDefinitionId(updatedDefinition.getId());
         templateStatusRepository.flush();
         templateFieldRepository.saveAll(fields);
+        templateFieldOptionRepository.saveAll(fieldOptions);
         templateStatusRepository.saveAll(statuses);
 
-        return toDraftResponse(updatedDefinition, fields, statuses);
+        return toDraftResponse(updatedDefinition, fields, fieldOptions, statuses);
     }
 
     private String requireTemplateId(String templateId) {
@@ -201,6 +220,36 @@ public class TemplateDraftService {
                 .toList();
     }
 
+    private List<TemplateFieldOptionEntity> mapDraftFieldOptions(
+            List<TemplateFieldEntity> fields,
+            List<CreateTemplateDraftFieldRequest> fieldRequests
+    ) {
+        if (fields.isEmpty() || fieldRequests == null || fieldRequests.isEmpty()) {
+            return List.of();
+        }
+
+        List<TemplateFieldOptionEntity> options = new java.util.ArrayList<>();
+        for (int index = 0; index < fields.size(); index++) {
+            TemplateFieldEntity field = fields.get(index);
+            List<CreateTemplateDraftFieldOptionRequest> fieldOptions = fieldRequests.get(index).options();
+            if (fieldOptions == null || fieldOptions.isEmpty()) {
+                continue;
+            }
+
+            for (CreateTemplateDraftFieldOptionRequest option : fieldOptions) {
+                options.add(new TemplateFieldOptionEntity(
+                        "tfo-" + UUID.randomUUID().toString().replace("-", ""),
+                        field.getId(),
+                        option.value(),
+                        option.label(),
+                        option.displayOrder()
+                ));
+            }
+        }
+
+        return options;
+    }
+
     private List<TemplateStatusEntity> mapDraftStatuses(String templateDefinitionId, List<CreateTemplateDraftStatusRequest> statuses) {
         if (statuses == null) {
             return List.of();
@@ -220,8 +269,14 @@ public class TemplateDraftService {
     private TemplateDraftResponse toDraftResponse(
             TemplateDefinitionEntity definition,
             List<TemplateFieldEntity> fields,
+            List<TemplateFieldOptionEntity> fieldOptions,
             List<TemplateStatusEntity> statuses
     ) {
+        Map<String, List<TemplateFieldOptionEntity>> optionsByFieldId = new LinkedHashMap<>();
+        for (TemplateFieldOptionEntity option : fieldOptions) {
+            optionsByFieldId.computeIfAbsent(option.getTemplateFieldId(), ignored -> new java.util.ArrayList<>()).add(option);
+        }
+
         return new TemplateDraftResponse(
                 definition.getTemplateId(),
                 definition.getTemplateVersion(),
@@ -236,7 +291,14 @@ public class TemplateDraftService {
                                 field.getLabel(),
                                 field.getFieldType(),
                                 field.isRequired(),
-                                field.getDisplayOrder()
+                                field.getDisplayOrder(),
+                                optionsByFieldId.getOrDefault(field.getId(), List.of()).stream()
+                                        .map(option -> new TemplateDraftFieldOptionResponse(
+                                                option.getOptionValue(),
+                                                option.getLabel(),
+                                                option.getDisplayOrder()
+                                        ))
+                                        .toList()
                         ))
                         .toList(),
                 statuses.stream()
@@ -244,8 +306,25 @@ public class TemplateDraftService {
                                 status.getStatusValue(),
                                 status.getLabel(),
                                 status.getDisplayOrder()
-                        ))
-                        .toList()
+                ))
+                .toList()
         );
+    }
+
+    private List<TemplateFieldOptionEntity> loadFieldOptions(List<TemplateFieldEntity> fields) {
+        if (fields.isEmpty()) {
+            return List.of();
+        }
+
+        return templateFieldOptionRepository.findByTemplateFieldIdInOrderByDisplayOrderAsc(
+                fields.stream().map(TemplateFieldEntity::getId).toList()
+        );
+    }
+
+    private List<String> existingFieldIds(String templateDefinitionId) {
+        return templateFieldRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinitionId)
+                .stream()
+                .map(TemplateFieldEntity::getId)
+                .toList();
     }
 }

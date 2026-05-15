@@ -140,7 +140,7 @@ class TemplateAdminBffServiceTest {
                 "Track books to read.",
                 "reading",
                 "planned",
-                List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1)),
+                List.of(new CreateTemplateDraftFieldRequest("title", "Title", "text", true, 1, List.of())),
                 List.of(new CreateTemplateDraftStatusRequest("planned", "Planned", 1))
         );
     }

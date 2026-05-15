@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useMutation, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
+import { ApiError } from "../../../shared/api/http-client";
 import { fetchTemplateDetail } from "../../templates/api/templates-api";
 import type { TemplateDetail, TemplateFieldPreview } from "../../templates/types/template-catalog";
 import { createRuntimeRecord } from "../api/runtime-api";
@@ -41,7 +42,12 @@ export function RuntimeFormPage() {
     onSuccess: () => {
       setFieldErrors({});
     },
-    onError: () => {
+    onError: (error) => {
+      if (error instanceof ApiError && error.fieldErrors.length > 0) {
+        setFieldErrors(toFieldErrorMap(error.fieldErrors));
+        return;
+      }
+
       setFieldErrors({});
     },
   });
@@ -171,10 +177,22 @@ function validateRequiredFields(
 ) {
   return fields.reduce<Record<string, string>>((errors, field) => {
     const value = values[field.key];
+    if (field.type === "select" && (field.options?.length ?? 0) === 0) {
+      errors[field.key] = "Select options are not configured for this field yet.";
+      return errors;
+    }
+
     if (field.required && (value === undefined || String(value).trim() === "")) {
       errors[field.key] = `${field.label} is required.`;
     }
 
+    return errors;
+  }, {});
+}
+
+function toFieldErrorMap(fieldErrors: Array<{ field: string; message: string }>) {
+  return fieldErrors.reduce<Record<string, string>>((errors, fieldError) => {
+    errors[fieldError.field] = fieldError.message;
     return errors;
   }, {});
 }

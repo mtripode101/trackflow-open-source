@@ -7,6 +7,7 @@ public record TemplateFieldResponse(
         String key,
         String label,
         String type,
-        boolean required
+        boolean required,
+        java.util.List<TemplateFieldOptionResponse> options
 ) {
 }

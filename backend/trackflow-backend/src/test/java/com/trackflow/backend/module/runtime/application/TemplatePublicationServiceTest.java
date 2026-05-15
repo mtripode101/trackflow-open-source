@@ -12,6 +12,8 @@ import com.trackflow.backend.module.runtime.api.TemplateValidationResultResponse
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateDefinitionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldOptionRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateFieldRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.TemplateStatusRepository;
@@ -37,6 +39,9 @@ class TemplatePublicationServiceTest {
     private TemplateFieldRepository templateFieldRepository;
 
     @Mock
+    private TemplateFieldOptionRepository templateFieldOptionRepository;
+
+    @Mock
     private TemplateStatusRepository templateStatusRepository;
 
     @Captor
@@ -49,12 +54,15 @@ class TemplatePublicationServiceTest {
         templatePublicationService = new TemplatePublicationService(
                 templateDefinitionRepository,
                 templateFieldRepository,
+                templateFieldOptionRepository,
                 templateStatusRepository,
                 new TemplateDefinitionValidationService()
         );
 
         lenient().when(templateDefinitionRepository.save(any(TemplateDefinitionEntity.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(templateFieldOptionRepository.findByTemplateFieldIdInOrderByDisplayOrderAsc(any()))
+                .thenReturn(List.of());
     }
 
     @Test
@@ -231,6 +239,52 @@ class TemplatePublicationServiceTest {
         assertThat(response.validation().errors())
                 .extracting(error -> error.code())
                 .contains("reserved_field_key");
+    }
+
+    @Test
+    void publishRejectsSelectFieldWithoutOptions() {
+        TemplateDefinitionEntity draft = draftDefinition("reading-list", "planned");
+        when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("reading-list"))
+                .thenReturn(Optional.of(draft));
+        when(templateFieldRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc("tpl-draft-reading-list"))
+                .thenReturn(List.of(
+                        new TemplateFieldEntity("field-phase", "tpl-draft-reading-list", "phase", "Phase", "select", true, 1)
+                ));
+        when(templateStatusRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc("tpl-draft-reading-list"))
+                .thenReturn(List.of(
+                        new TemplateStatusEntity("status-planned", "tpl-draft-reading-list", "planned", "Planned", 1)
+                ));
+
+        TemplatePublicationResponse response = templatePublicationService.publishDraft("reading-list");
+
+        assertThat(response.published()).isFalse();
+        assertThat(response.validation().errors())
+                .extracting(error -> error.code())
+                .contains("missing_select_options");
+    }
+
+    @Test
+    void publishAllowsSelectFieldWithOptions() {
+        TemplateDefinitionEntity draft = draftDefinition("reading-list", "planned");
+        when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("reading-list"))
+                .thenReturn(Optional.of(draft));
+        when(templateFieldRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc("tpl-draft-reading-list"))
+                .thenReturn(List.of(
+                        new TemplateFieldEntity("field-phase", "tpl-draft-reading-list", "phase", "Phase", "select", true, 1)
+                ));
+        when(templateFieldOptionRepository.findByTemplateFieldIdInOrderByDisplayOrderAsc(List.of("field-phase")))
+                .thenReturn(List.of(
+                        new TemplateFieldOptionEntity("option-planning", "field-phase", "planning", "Planning", 1)
+                ));
+        when(templateStatusRepository.findByTemplateDefinitionIdOrderByDisplayOrderAsc("tpl-draft-reading-list"))
+                .thenReturn(List.of(
+                        new TemplateStatusEntity("status-planned", "tpl-draft-reading-list", "planned", "Planned", 1)
+                ));
+
+        TemplatePublicationResponse response = templatePublicationService.publishDraft("reading-list");
+
+        assertThat(response.published()).isTrue();
+        assertThat(response.template().fields().getFirst().options()).hasSize(1);
     }
 
     @Test
