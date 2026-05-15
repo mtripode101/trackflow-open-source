@@ -119,6 +119,47 @@ class RuntimeTemplateControllerTest {
         verify(genericRecordRuntimeService)
                 .createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any());
     }
+
+    @Test
+    void changeRuntimeRecordStatusReturnsPublicSafeResponse() throws Exception {
+        given(genericRecordRuntimeService.changeStatus(
+                org.mockito.ArgumentMatchers.eq("travel-planner"),
+                org.mockito.ArgumentMatchers.eq("REC-002"),
+                org.mockito.ArgumentMatchers.any()
+        )).willReturn(new GenericRuntimeRecordSummaryResponse(
+                "REC-002",
+                "travel-planner",
+                1,
+                "travel-plan",
+                "booked",
+                OffsetDateTime.parse("2026-05-13T14:00:00Z"),
+                Map.of("name", "Trip to Japan")
+        ));
+
+        mockMvc.perform(post("/api/v1/internal/runtime/templates/travel-planner/records/REC-002/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "workspaceId": "workspace-123",
+                                  "moduleInstanceId": "module-456",
+                                  "actorId": "user-789",
+                                  "status": "booked"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicId").value("REC-002"))
+                .andExpect(jsonPath("$.templateId").value("travel-planner"))
+                .andExpect(jsonPath("$.status").value("booked"))
+                .andExpect(jsonPath("$.recordId").doesNotExist());
+
+        verify(genericRecordRuntimeService)
+                .changeStatus(
+                        org.mockito.ArgumentMatchers.eq("travel-planner"),
+                        org.mockito.ArgumentMatchers.eq("REC-002"),
+                        org.mockito.ArgumentMatchers.any()
+                );
+    }
+
     @Test
     void runtimeValidationErrorReturnsStructuredPayload() throws Exception {
         given(genericRecordRuntimeService.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))

@@ -2,6 +2,7 @@ package com.trackflow.backend.module.runtime.application.impl;
 
 import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
+import com.trackflow.backend.module.runtime.api.ChangeGenericRuntimeRecordStatusRequest;
 import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeRecordRequest;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
@@ -318,6 +319,139 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         );
     }
 
+    @Override
+    @Transactional
+    public GenericRuntimeRecordSummaryResponse changeStatus(
+            String templateId,
+            String publicId,
+            ChangeGenericRuntimeRecordStatusRequest request
+    ) {
+        TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplateForStatusTransition(templateId);
+        List<TemplateFieldEntity> templateFields = templateFieldRepository
+                .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+        List<TemplateFieldOptionEntity> fieldOptions = loadFieldOptions(templateFields);
+        List<TemplateStatusEntity> templateStatuses = templateStatusRepository
+                .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+
+        validatePersistedTemplate(templateDefinition, templateFields, templateStatuses, fieldOptions);
+
+        if (publicId == null || publicId.isBlank()) {
+            throw badRequest("runtime_request_invalid", "publicId is required.", "publicId", "publicId is required.");
+        }
+
+        String targetStatus = normalizeStatus(request == null ? null : request.status());
+        String workspaceId = requireNonBlank(request == null ? null : request.workspaceId(), "workspaceId is required.");
+        String moduleInstanceId = requireNonBlank(
+                request == null ? null : request.moduleInstanceId(),
+                "moduleInstanceId is required."
+        );
+        String actorId = requireNonBlank(request == null ? null : request.actorId(), "actorId is required.");
+
+        if (!supportsStatus(templateStatuses, targetStatus)) {
+            throw badRequest(
+                    "invalid_runtime_status",
+                    "Runtime status is not defined by this template.",
+                    "status",
+                    "Status is not allowed for this template."
+            );
+        }
+
+        RecordEntity record = recordRepository
+                .findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                        workspaceId,
+                        moduleInstanceId,
+                        publicId.trim()
+                )
+                .orElseThrow(() -> new RuntimeApiException(
+                        HttpStatus.NOT_FOUND,
+                        "runtime_record_not_found",
+                        "Runtime record not found."
+                ));
+
+        validateRecordBelongsToTemplate(record, templateDefinition);
+
+        String previousStatus = recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc(record.getId())
+                .map(RecordStatusEntity::getStatus)
+                .orElse(templateDefinition.getInitialStatus());
+
+        if (previousStatus.equals(targetStatus)) {
+            throw badRequest(
+                    "runtime_status_transition_invalid",
+                    "Runtime status transition is invalid.",
+                    "status",
+                    "Record is already in the requested status."
+            );
+        }
+
+        OffsetDateTime now = OffsetDateTime.now();
+        String correlationId = "corr-" + UUID.randomUUID();
+
+        record.touch(now);
+        recordRepository.save(record);
+
+        recordStatusRepository.save(new RecordStatusEntity(
+                UUID.randomUUID().toString(),
+                record.getId(),
+                targetStatus,
+                now,
+                actorId
+        ));
+
+        auditLogRepository.save(new AuditLogEntity(
+                UUID.randomUUID().toString(),
+                workspaceId,
+                moduleInstanceId,
+                record.getId(),
+                "runtime.status_changed",
+                actorId,
+                correlationId,
+                "Runtime record status changed from " + previousStatus + " to " + targetStatus + ".",
+                now
+        ));
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("publicId", record.getPublicId());
+        payload.put("templateVersion", templateDefinition.getTemplateVersion());
+        payload.put("previousStatus", previousStatus);
+        payload.put("newStatus", targetStatus);
+
+        eventPublisher.publish(new DomainEventPayload(
+                UUID.randomUUID().toString(),
+                "runtime.status_changed",
+                1,
+                now,
+                SOURCE_SERVICE,
+                workspaceId,
+                moduleInstanceId,
+                record.getId(),
+                templateDefinition.getRecordType(),
+                correlationId,
+                "cmd-" + record.getId(),
+                templateDefinition.getTemplateId(),
+                actorId,
+                payload
+        ));
+
+        Map<String, String> fieldValues = recordFieldValueRepository.findByRecordIdIn(List.of(record.getId()))
+                .stream()
+                .collect(Collectors.toMap(
+                        RecordFieldValueEntity::getFieldName,
+                        RecordFieldValueEntity::getFieldValue,
+                        (first, second) -> first,
+                        LinkedHashMap::new
+                ));
+
+        return new GenericRuntimeRecordSummaryResponse(
+                record.getPublicId(),
+                templateDefinition.getTemplateId(),
+                templateDefinition.getTemplateVersion(),
+                templateDefinition.getRecordType(),
+                targetStatus,
+                record.getCreatedAt(),
+                fieldValues
+        );
+    }
+
     private TemplateDefinitionEntity loadActiveRuntimeTemplate(String templateId) {
         if (templateId == null || templateId.isBlank()) {
             throw badRequest("runtime_request_invalid", "templateId is required.", "templateId", "templateId is required.");
@@ -339,6 +473,64 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         }
 
         return templateDefinition;
+    }
+
+    private TemplateDefinitionEntity loadActiveRuntimeTemplateForStatusTransition(String templateId) {
+        if (templateId == null || templateId.isBlank()) {
+            throw badRequest("runtime_request_invalid", "templateId is required.", "templateId", "templateId is required.");
+        }
+
+        TemplateDefinitionEntity templateDefinition = templateDefinitionRepository
+                .findFirstByTemplateIdOrderByTemplateVersionDesc(templateId.trim())
+                .orElseThrow(() -> new RuntimeApiException(HttpStatus.NOT_FOUND, "template_not_found", "Template not found."));
+
+        TemplateLifecycleStatus lifecycleStatus =
+                TemplateLifecycleStatus.fromPersistenceValue(templateDefinition.getLifecycleStatus());
+
+        if (lifecycleStatus != TemplateLifecycleStatus.ACTIVE || !templateDefinition.isActive()) {
+            throw new RuntimeApiException(
+                    HttpStatus.CONFLICT,
+                    "template_not_active",
+                    "Only active templates can change runtime record status."
+            );
+        }
+
+        return templateDefinition;
+    }
+
+    private String normalizeStatus(String status) {
+        if (status == null || status.isBlank()) {
+            throw badRequest(
+                    "runtime_status_missing",
+                    "Runtime status is required.",
+                    "status",
+                    "Status is required."
+            );
+        }
+
+        return status.trim();
+    }
+
+    private boolean supportsStatus(List<TemplateStatusEntity> templateStatuses, String targetStatus) {
+        return templateStatuses.stream()
+                .map(TemplateStatusEntity::getStatusValue)
+                .anyMatch(status -> status.equals(targetStatus));
+    }
+
+    private void validateRecordBelongsToTemplate(
+            RecordEntity record,
+            TemplateDefinitionEntity templateDefinition
+    ) {
+        boolean templateMatches = templateDefinition.getTemplateId().equals(record.getTemplateId());
+        boolean recordTypeMatches = templateDefinition.getRecordType().equals(record.getRecordType());
+
+        if (!templateMatches || !recordTypeMatches) {
+            throw new RuntimeApiException(
+                    HttpStatus.CONFLICT,
+                    "runtime_template_mismatch",
+                    "Runtime record does not belong to the requested template."
+            );
+        }
     }
 
     private void validatePersistedTemplate(

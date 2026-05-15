@@ -56,4 +56,14 @@ public class RuntimeTemplateController {
     ) {
         return genericRecordRuntimeService.createRecord(templateId, request);
     }
+
+    @PostMapping("/{templateId}/records/{publicId}/status")
+    @Operation(summary = "Change one runtime record status")
+    public GenericRuntimeRecordSummaryResponse changeStatus(
+            @PathVariable String templateId,
+            @PathVariable String publicId,
+            @RequestBody ChangeGenericRuntimeRecordStatusRequest request
+    ) {
+        return genericRecordRuntimeService.changeStatus(templateId, publicId, request);
+    }
 }

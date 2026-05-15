@@ -20,3 +20,9 @@ export type RuntimeRecordList = {
 };
 
 export type RuntimeRecordDetail = RuntimeRecord;
+
+export type ChangeRuntimeRecordStatusInput = {
+  templateId: string;
+  publicId: string;
+  status: string;
+};

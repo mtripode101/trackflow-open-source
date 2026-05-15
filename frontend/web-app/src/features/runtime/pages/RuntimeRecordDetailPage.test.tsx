@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fetchTemplateDetail } from "../../templates/api/templates-api";
-import { fetchRuntimeRecord } from "../api/runtime-api";
+import { changeRuntimeRecordStatus, fetchRuntimeRecord } from "../api/runtime-api";
 import { RuntimeRecordDetailPage } from "./RuntimeRecordDetailPage";
 
 vi.mock("../../templates/api/templates-api", () => ({
@@ -11,10 +11,12 @@ vi.mock("../../templates/api/templates-api", () => ({
 }));
 
 vi.mock("../api/runtime-api", () => ({
+  changeRuntimeRecordStatus: vi.fn(),
   fetchRuntimeRecord: vi.fn(),
 }));
 
 const fetchTemplateDetailMock = vi.mocked(fetchTemplateDetail);
+const changeRuntimeRecordStatusMock = vi.mocked(changeRuntimeRecordStatus);
 const fetchRuntimeRecordMock = vi.mocked(fetchRuntimeRecord);
 
 function renderRuntimeRecordDetailPage(
@@ -45,6 +47,7 @@ function renderRuntimeRecordDetailPage(
 describe("RuntimeRecordDetailPage", () => {
   beforeEach(() => {
     fetchTemplateDetailMock.mockReset();
+    changeRuntimeRecordStatusMock.mockReset();
     fetchRuntimeRecordMock.mockReset();
   });
 
@@ -77,6 +80,8 @@ describe("RuntimeRecordDetailPage", () => {
     expect(screen.getByText("Martin")).toBeInTheDocument();
     expect(screen.getByText("Window seat")).toBeInTheDocument();
     expect(screen.getByText("Planning")).toBeInTheDocument();
+    expect(screen.getByLabelText("Target status")).toHaveValue("planning");
+    expect(screen.getByRole("button", { name: "Update status" })).toBeDisabled();
     expect(screen.getByRole("link", { name: /Back to runtime records/i })).toHaveAttribute(
       "href",
       "/app/runtime/templates/travel-planner",
@@ -95,6 +100,74 @@ describe("RuntimeRecordDetailPage", () => {
 
     expect(await screen.findByText("Runtime record unavailable.")).toBeInTheDocument();
     expect(screen.getByText("Runtime record not found.")).toBeInTheDocument();
+  });
+
+  test("changes status and renders success feedback", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-200",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T11:00:00Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+        phase: "planning",
+      },
+    });
+    changeRuntimeRecordStatusMock.mockResolvedValue({
+      publicId: "REC-200",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "booked",
+      createdAt: "2026-05-13T11:00:00Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+        phase: "planning",
+      },
+    });
+
+    renderRuntimeRecordDetailPage();
+
+    await waitFor(() => expect(screen.getByLabelText("Target status")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Target status"), { target: { value: "booked" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update status" }));
+
+    await waitFor(() => expect(changeRuntimeRecordStatusMock).toHaveBeenCalled());
+    expect(changeRuntimeRecordStatusMock.mock.calls[0][0]).toEqual({
+      templateId: "travel-planner",
+      publicId: "REC-200",
+      status: "booked",
+    });
+    expect(await screen.findByText("Status updated to booked.")).toBeInTheDocument();
+  });
+
+  test("renders runtime status errors clearly", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-200",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T11:00:00Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+      },
+    });
+    changeRuntimeRecordStatusMock.mockRejectedValue(
+      new Error("Runtime status is not defined by this template."),
+    );
+
+    renderRuntimeRecordDetailPage();
+
+    await waitFor(() => expect(screen.getByLabelText("Target status")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Target status"), { target: { value: "booked" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update status" }));
+
+    expect(await screen.findByText("Runtime status is not defined by this template.")).toBeInTheDocument();
   });
 });
 
@@ -119,6 +192,9 @@ function activeTemplate() {
       { key: "owner", label: "Owner", type: "text", required: false },
       { key: "notes", label: "Notes", type: "textarea", required: false },
     ],
-    statuses: [{ value: "planning", label: "Planning" }],
+    statuses: [
+      { value: "planning", label: "Planning" },
+      { value: "booked", label: "Booked" },
+    ],
   };
 }

@@ -131,4 +131,33 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.fieldErrors[0].message").value("Destination is required."));
     }
 
+    @Test
+    void changeStatusReturnsPublicSafeRuntimeResponse() throws Exception {
+        given(runtimeTemplateBffService.changeStatus(
+                org.mockito.ArgumentMatchers.eq("travel-planner"),
+                org.mockito.ArgumentMatchers.eq("REC-123"),
+                org.mockito.ArgumentMatchers.any()
+        )).willReturn(new RuntimeRecordResponse(
+                "REC-123",
+                "travel-planner",
+                1,
+                "travel-plan",
+                "booked",
+                OffsetDateTime.parse("2026-05-13T10:15:30Z"),
+                Map.of("name", "Trip to Japan")
+        ));
+
+        mockMvc.perform(post("/api/v1/runtime/templates/travel-planner/records/REC-123/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "status": "booked"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicId").value("REC-123"))
+                .andExpect(jsonPath("$.status").value("booked"))
+                .andExpect(jsonPath("$.recordId").doesNotExist());
+    }
+
 }

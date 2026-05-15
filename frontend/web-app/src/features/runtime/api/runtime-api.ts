@@ -1,6 +1,7 @@
 import { apiFetch, readJson } from "../../../shared/api/http-client";
 import type {
   CreateRuntimeRecordInput,
+  ChangeRuntimeRecordStatusInput,
   RuntimeRecord,
   RuntimeRecordDetail,
   RuntimeRecordList,
@@ -31,4 +32,23 @@ export async function fetchRuntimeRecord(
 ): Promise<RuntimeRecordDetail> {
   const response = await apiFetch(`/api/v1/runtime/templates/${templateId}/records/${publicId}`);
   return readJson<RuntimeRecordDetail>(response, "Could not load the runtime record.");
+}
+
+export async function changeRuntimeRecordStatus(
+  input: ChangeRuntimeRecordStatusInput,
+): Promise<RuntimeRecordDetail> {
+  const response = await apiFetch(
+    `/api/v1/runtime/templates/${input.templateId}/records/${input.publicId}/status`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        status: input.status,
+      }),
+    },
+  );
+
+  return readJson<RuntimeRecordDetail>(response, "Could not change the runtime record status.");
 }

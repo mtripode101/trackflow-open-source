@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { FormEvent, useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { fetchTemplateDetail } from "../../templates/api/templates-api";
 import { TemplateLifecycleBadge } from "../../templates/components/TemplateLifecycleBadge";
-import { fetchRuntimeRecord } from "../api/runtime-api";
+import { changeRuntimeRecordStatus, fetchRuntimeRecord } from "../api/runtime-api";
 import { runtimeQueryKeys } from "../api/query-keys";
 
 const pageWidthStyle = {
@@ -22,6 +23,8 @@ const panelStyle = {
 
 export function RuntimeRecordDetailPage() {
   const { templateId, publicId } = useParams<{ templateId: string; publicId: string }>();
+  const queryClient = useQueryClient();
+  const [statusDraft, setStatusDraft] = useState("");
 
   const templateQuery = useQuery({
     queryKey: runtimeQueryKeys.template(templateId),
@@ -40,6 +43,21 @@ export function RuntimeRecordDetailPage() {
       templateQuery.data.lifecycleStatus === "active",
     retry: false,
   });
+
+  const changeStatusMutation = useMutation({
+    mutationFn: changeRuntimeRecordStatus,
+    onSuccess: async (record) => {
+      setStatusDraft(record.status);
+      await queryClient.invalidateQueries({ queryKey: runtimeQueryKeys.record(templateId, publicId) });
+      await queryClient.invalidateQueries({ queryKey: runtimeQueryKeys.records(templateId) });
+    },
+  });
+
+  useEffect(() => {
+    if (recordQuery.data?.status) {
+      setStatusDraft(recordQuery.data.status);
+    }
+  }, [recordQuery.data?.status]);
 
   const unavailableMessage = templateQuery.isError
     ? (templateQuery.error as Error).message
@@ -72,6 +90,20 @@ export function RuntimeRecordDetailPage() {
             })),
         ]
       : [];
+
+  function handleStatusSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!templateId || !publicId || !statusDraft || statusDraft === recordQuery.data?.status) {
+      return;
+    }
+
+    changeStatusMutation.mutate({
+      templateId,
+      publicId,
+      status: statusDraft,
+    });
+  }
 
   return (
     <main style={pageWidthStyle}>
@@ -137,6 +169,77 @@ export function RuntimeRecordDetailPage() {
               </div>
             </dl>
           </header>
+
+          <section style={panelStyle}>
+            <div style={{ display: "grid", gap: "0.2rem", marginBottom: "0.85rem" }}>
+              <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#0f172a" }}>Change status</h2>
+              <span style={{ color: "#64748b", fontSize: "0.92rem" }}>
+                Status options come from the active template metadata.
+              </span>
+            </div>
+            <form
+              onSubmit={handleStatusSubmit}
+              style={{ display: "flex", alignItems: "end", gap: "0.75rem", flexWrap: "wrap" }}
+            >
+              <label style={{ display: "grid", gap: "0.35rem", minWidth: 220 }}>
+                <span style={{ color: "#475569", fontWeight: 700 }}>Target status</span>
+                <select
+                  value={statusDraft}
+                  onChange={(event) => setStatusDraft(event.target.value)}
+                  style={{
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 10,
+                    padding: "0.68rem 0.8rem",
+                    font: "inherit",
+                    backgroundColor: "#ffffff",
+                  }}
+                >
+                  {templateQuery.data.statuses.map((status) => (
+                    <option key={status.value} value={status.value}>
+                      {status.label}
+                      {status.value === recordQuery.data.status ? " (current)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="submit"
+                disabled={
+                  changeStatusMutation.isPending ||
+                  !statusDraft ||
+                  statusDraft === recordQuery.data.status
+                }
+                style={{
+                  border: "1px solid #0f766e",
+                  borderRadius: 10,
+                  backgroundColor: "#0f766e",
+                  color: "#ffffff",
+                  padding: "0.72rem 1rem",
+                  fontWeight: 700,
+                  cursor:
+                    changeStatusMutation.isPending || statusDraft === recordQuery.data.status
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity:
+                    changeStatusMutation.isPending || statusDraft === recordQuery.data.status
+                      ? 0.62
+                      : 1,
+                }}
+              >
+                {changeStatusMutation.isPending ? "Updating..." : "Update status"}
+              </button>
+            </form>
+            {changeStatusMutation.isSuccess ? (
+              <p style={{ color: "#0f766e", margin: "0.8rem 0 0" }}>
+                Status updated to {changeStatusMutation.data.status}.
+              </p>
+            ) : null}
+            {changeStatusMutation.isError ? (
+              <p style={{ color: "#b91c1c", margin: "0.8rem 0 0" }}>
+                {(changeStatusMutation.error as Error).message}
+              </p>
+            ) : null}
+          </section>
 
           <section style={panelStyle}>
             <div style={{ display: "grid", gap: "0.2rem", marginBottom: "0.85rem" }}>

@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setAccessToken, setUnauthorizedHandler } from "../../../shared/api/http-client";
-import { createRuntimeRecord, fetchRuntimeRecord, fetchRuntimeRecords } from "./runtime-api";
+import {
+  changeRuntimeRecordStatus,
+  createRuntimeRecord,
+  fetchRuntimeRecord,
+  fetchRuntimeRecords,
+} from "./runtime-api";
 
 describe("runtime-api", () => {
   const fetchMock = vi.fn();
@@ -131,5 +136,46 @@ describe("runtime-api", () => {
     );
     expect(response.publicId).toBe("REC-200");
     expect(response.fieldValues.owner).toBe("Martin");
+  });
+
+  test("changes runtime record status through the BFF endpoint", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          publicId: "REC-200",
+          templateId: "travel-planner",
+          templateVersion: 1,
+          recordType: "trip",
+          status: "booked",
+          createdAt: "2026-05-13T10:15:30Z",
+          fieldValues: {
+            destination: "Buenos Aires",
+          },
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+          },
+        },
+      ),
+    );
+
+    const response = await changeRuntimeRecordStatus({
+      templateId: "travel-planner",
+      publicId: "REC-200",
+      status: "booked",
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8095/api/v1/runtime/templates/travel-planner/records/REC-200/status",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          status: "booked",
+        }),
+      }),
+    );
+    expect(response.status).toBe("booked");
   });
 });

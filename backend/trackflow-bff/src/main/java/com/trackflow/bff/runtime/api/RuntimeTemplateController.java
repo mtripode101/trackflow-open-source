@@ -51,4 +51,14 @@ public class RuntimeTemplateController {
     ) {
         return runtimeTemplateBffService.createRecord(templateId, request);
     }
+
+    @PostMapping("/{templateId}/records/{publicId}/status")
+    @Operation(summary = "Change one runtime record status")
+    public RuntimeRecordResponse changeStatus(
+            @PathVariable String templateId,
+            @PathVariable String publicId,
+            @RequestBody ChangeRuntimeRecordStatusRequest request
+    ) {
+        return runtimeTemplateBffService.changeStatus(templateId, publicId, request);
+    }
 }

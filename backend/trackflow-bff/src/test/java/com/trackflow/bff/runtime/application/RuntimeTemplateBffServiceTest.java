@@ -15,6 +15,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContext;
 import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContextResolver;
+import com.trackflow.bff.runtime.api.ChangeRuntimeRecordStatusRequest;
 import com.trackflow.bff.runtime.api.CreateRuntimeRecordRequest;
 import com.trackflow.bff.runtime.api.RuntimeRecordListResponse;
 import com.trackflow.bff.runtime.api.RuntimeRecordResponse;
@@ -313,6 +314,78 @@ class RuntimeTemplateBffServiceTest {
                     assertThat(exception.fieldErrors()).singleElement().satisfies(fieldError -> {
                         assertThat(fieldError.field()).isEqualTo("category");
                         assertThat(fieldError.message()).isEqualTo("Selected value is not allowed.");
+                    });
+                });
+
+        server.verify();
+    }
+
+    @Test
+    void changeStatusProxiesBackendRuntimeStatusTransition() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-200/status"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                        {
+                          "workspaceId": "workspace-123",
+                          "moduleInstanceId": "module-456",
+                          "actorId": "user-001",
+                          "status": "booked"
+                        }
+                        """))
+                .andRespond(withSuccess("""
+                        {
+                          "publicId": "REC-200",
+                          "templateId": "travel-planner",
+                          "templateVersion": 1,
+                          "recordType": "travel-plan",
+                          "status": "booked",
+                          "createdAt": "2026-05-13T10:15:30Z",
+                          "fieldValues": {
+                            "name": "Trip to Japan"
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        RuntimeRecordResponse response = runtimeTemplateBffService.changeStatus(
+                "travel-planner",
+                "REC-200",
+                new ChangeRuntimeRecordStatusRequest("booked")
+        );
+
+        assertThat(response.publicId()).isEqualTo("REC-200");
+        assertThat(response.status()).isEqualTo("booked");
+        verify(runtimeContextResolver).resolve("travel-planner");
+        server.verify();
+    }
+
+    @Test
+    void changeStatusPreservesStructuredRuntimeErrors() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-200/status"))
+                .andRespond(withBadRequest()
+                        .body("""
+                                {
+                                  "code": "invalid_runtime_status",
+                                  "message": "Runtime status is not defined by this template.",
+                                  "fieldErrors": [
+                                    {"field": "status", "message": "Status is not allowed for this template."}
+                                  ]
+                                }
+                                """)
+                        .contentType(MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> runtimeTemplateBffService.changeStatus(
+                "travel-planner",
+                "REC-200",
+                new ChangeRuntimeRecordStatusRequest("cancelled")
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> {
+                    RuntimeApiException exception = (RuntimeApiException) error;
+                    assertThat(exception.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.code()).isEqualTo("invalid_runtime_status");
+                    assertThat(exception.fieldErrors()).singleElement().satisfies(fieldError -> {
+                        assertThat(fieldError.field()).isEqualTo("status");
+                        assertThat(fieldError.message()).isEqualTo("Status is not allowed for this template.");
                     });
                 });
 

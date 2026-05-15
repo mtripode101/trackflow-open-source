@@ -155,6 +155,20 @@ class AuthControllerSecurityTest {
     }
 
     @Test
+    void protectedRuntimeStatusEndpointRejectsUnauthenticatedRequest() throws Exception {
+        mockMvc.perform(post("/api/v1/runtime/templates/travel-planner/records/REC-123/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "status": "booked"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(runtimeTemplateBffService);
+    }
+
+    @Test
     void templateAdminPreflightRequestIsAllowedForDraftUpdate() throws Exception {
         mockMvc.perform(options("/api/v1/template-admin/templates/travel-planner/draft")
                         .header("Origin", "http://localhost:5173")

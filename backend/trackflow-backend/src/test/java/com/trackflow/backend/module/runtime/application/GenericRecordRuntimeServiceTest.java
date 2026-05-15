@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
+import com.trackflow.backend.module.runtime.api.ChangeGenericRuntimeRecordStatusRequest;
 import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeRecordRequest;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
@@ -546,6 +547,170 @@ class GenericRecordRuntimeServiceTest {
                 .hasMessageContaining("Template is not runtime-usable in its current lifecycle state.");
     }
 
+    @Test
+    void changeRuntimeRecordStatusPersistsStatusHistoryAuditAndEvent() {
+        stubActiveTemplate();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "REC-200"
+        )).thenReturn(Optional.of(existingRuntimeRecord("record-new", "travel-planner", "travel-plan", "REC-200")));
+        when(recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc("record-new"))
+                .thenReturn(Optional.of(new RecordStatusEntity(
+                        "status-current",
+                        "record-new",
+                        "planned",
+                        OffsetDateTime.parse("2026-05-13T11:05:00Z"),
+                        AUTH_ACTOR_ID
+                )));
+        when(recordFieldValueRepository.findByRecordIdIn(List.of("record-new")))
+                .thenReturn(List.of(
+                        new RecordFieldValueEntity("field-1", "record-new", "name", "Trip to Japan", OffsetDateTime.parse("2026-05-13T11:00:00Z"))
+                ));
+
+        GenericRuntimeRecordSummaryResponse response = genericRecordRuntimeService.changeStatus(
+                "travel-planner",
+                "REC-200",
+                new ChangeGenericRuntimeRecordStatusRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        "booked"
+                )
+        );
+
+        verify(recordRepository).save(recordCaptor.capture());
+        verify(recordStatusRepository).save(statusCaptor.capture());
+        verify(auditLogRepository).save(auditCaptor.capture());
+        verify(eventPublisher).publish(eventCaptor.capture());
+
+        assertThat(response.publicId()).isEqualTo("REC-200");
+        assertThat(response.status()).isEqualTo("booked");
+        assertThat(response.fieldValues()).containsEntry("name", "Trip to Japan");
+        assertThat(recordCaptor.getValue().getUpdatedAt()).isAfter(recordCaptor.getValue().getCreatedAt());
+        assertThat(statusCaptor.getValue().getStatus()).isEqualTo("booked");
+        assertThat(statusCaptor.getValue().getActorId()).isEqualTo(AUTH_ACTOR_ID);
+        assertThat(auditCaptor.getValue().getAction()).isEqualTo("runtime.status_changed");
+        assertThat(eventCaptor.getValue().eventType()).isEqualTo("runtime.status_changed");
+        assertThat(eventCaptor.getValue().templateId()).isEqualTo("travel-planner");
+        assertThat(eventCaptor.getValue().payload())
+                .containsEntry("previousStatus", "planned")
+                .containsEntry("newStatus", "booked")
+                .containsEntry("publicId", "REC-200");
+    }
+
+    @Test
+    void changeRuntimeRecordStatusRejectsInvalidStatus() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.changeStatus(
+                "travel-planner",
+                "REC-200",
+                new ChangeGenericRuntimeRecordStatusRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        "cancelled"
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("invalid_runtime_status"));
+
+        verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
+        verify(eventPublisher, never()).publish(any(DomainEventPayload.class));
+    }
+
+    @Test
+    void changeRuntimeRecordStatusRejectsMissingStatus() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.changeStatus(
+                "travel-planner",
+                "REC-200",
+                new ChangeGenericRuntimeRecordStatusRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        " "
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_status_missing"));
+
+        verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
+    }
+
+    @Test
+    void changeRuntimeRecordStatusRejectsMissingRecord() {
+        stubActiveTemplate();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "REC-404"
+        )).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.changeStatus(
+                "travel-planner",
+                "REC-404",
+                new ChangeGenericRuntimeRecordStatusRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        "booked"
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_record_not_found"));
+
+        verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
+    }
+
+    @Test
+    void changeRuntimeRecordStatusRejectsTemplateMismatch() {
+        stubActiveTemplate();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "REC-999"
+        )).thenReturn(Optional.of(existingRuntimeRecord("record-other", "project-tracker", "project", "REC-999")));
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.changeStatus(
+                "travel-planner",
+                "REC-999",
+                new ChangeGenericRuntimeRecordStatusRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        "booked"
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_template_mismatch"));
+
+        verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
+    }
+
+    @Test
+    void changeRuntimeRecordStatusRejectsInactiveTemplate() {
+        when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
+                .thenReturn(Optional.of(templateDefinition("travel-planner", "draft", false)));
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.changeStatus(
+                "travel-planner",
+                "REC-200",
+                new ChangeGenericRuntimeRecordStatusRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        "booked"
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("template_not_active"));
+
+        verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
+    }
+
     private void stubActiveTemplate() {
         stubActiveTemplate(false);
     }
@@ -599,6 +764,23 @@ class GenericRecordRuntimeServiceTest {
                 lifecycleStatus,
                 LocalDateTime.parse("2026-05-13T10:00:00"),
                 LocalDateTime.parse("2026-05-13T10:00:00")
+        );
+    }
+
+    private RecordEntity existingRuntimeRecord(String recordId, String templateId, String recordType, String publicId) {
+        return new RecordEntity(
+                recordId,
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                recordType,
+                templateId,
+                1,
+                publicId,
+                "Existing record",
+                false,
+                OffsetDateTime.parse("2026-05-13T11:00:00Z"),
+                OffsetDateTime.parse("2026-05-13T11:00:00Z"),
+                null
         );
     }
 }

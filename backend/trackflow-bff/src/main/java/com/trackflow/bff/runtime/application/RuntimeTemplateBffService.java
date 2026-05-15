@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.trackflow.bff.api.ApiFieldErrorResponse;
 import com.trackflow.bff.runtime.api.CreateRuntimeRecordRequest;
+import com.trackflow.bff.runtime.api.ChangeRuntimeRecordStatusRequest;
 import com.trackflow.bff.runtime.api.RuntimeRecordListResponse;
 import com.trackflow.bff.runtime.api.RuntimeRecordResponse;
 import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContext;
@@ -111,6 +112,35 @@ public class RuntimeTemplateBffService {
             return toRuntimeRecordResponse(body);
         } catch (HttpClientErrorException exception) {
             throw mapRuntimeError(exception, "template_not_found", "Template not found.");
+        }
+    }
+
+    public RuntimeRecordResponse changeStatus(
+            String templateId,
+            String publicId,
+            ChangeRuntimeRecordStatusRequest request
+    ) {
+        try {
+            AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve(templateId);
+            ResponseEntity<BackendRuntimeRecordDetailResponse> response = restClient.post()
+                    .uri("/api/v1/internal/runtime/templates/{templateId}/records/{publicId}/status", templateId, publicId)
+                    .body(new BackendChangeRuntimeRecordStatusRequest(
+                            runtimeContext.workspaceId(),
+                            runtimeContext.moduleInstanceId(),
+                            runtimeContext.actorId(),
+                            request == null ? null : request.status()
+                    ))
+                    .retrieve()
+                    .toEntity(BackendRuntimeRecordDetailResponse.class);
+
+            BackendRuntimeRecordDetailResponse body = response.getBody();
+            if (body == null) {
+                throw new IllegalStateException("Backend returned an empty runtime status response.");
+            }
+
+            return toRuntimeRecordResponse(body);
+        } catch (HttpClientErrorException exception) {
+            throw mapRuntimeError(exception, "runtime_record_not_found", "Runtime record not found.");
         }
     }
 
