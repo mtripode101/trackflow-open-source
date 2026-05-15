@@ -10,6 +10,7 @@ import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeRecordReques
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeTimelineItemResponse;
+import com.trackflow.backend.module.runtime.api.UpdateGenericRuntimeRecordRequest;
 import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeService;
 import com.trackflow.backend.module.runtime.application.RuntimeApiException;
 import com.trackflow.backend.module.runtime.application.RuntimeFieldError;
@@ -43,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -54,6 +56,18 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
 
     private static final String SOURCE_SERVICE = "trackflow-backend";
     private static final int NOTE_MAX_LENGTH = 2000;
+    private static final Set<String> PROTECTED_FIELD_KEYS = Set.of(
+            "publicId",
+            "recordId",
+            "templateId",
+            "templateVersion",
+            "recordType",
+            "status",
+            "createdAt",
+            "workspaceId",
+            "moduleInstanceId",
+            "actorId"
+    );
 
     private final TemplateDefinitionRepository templateDefinitionRepository;
     private final TemplateFieldRepository templateFieldRepository;
@@ -466,6 +480,100 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
     }
 
     @Override
+    @Transactional
+    public GenericRuntimeRecordSummaryResponse updateRecord(
+            String templateId,
+            String publicId,
+            UpdateGenericRuntimeRecordRequest request
+    ) {
+        TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplateForStatusTransition(templateId);
+        List<TemplateFieldEntity> templateFields = templateFieldRepository
+                .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+        Map<String, List<TemplateFieldOptionEntity>> selectOptionsByFieldKey = loadOptionsByFieldKey(templateFields);
+        List<TemplateStatusEntity> templateStatuses = templateStatusRepository
+                .findByTemplateDefinitionIdOrderByDisplayOrderAsc(templateDefinition.getId());
+
+        validatePersistedTemplate(templateDefinition, templateFields, templateStatuses, flattenOptions(selectOptionsByFieldKey));
+
+        Map<String, String> normalizedFieldValues = validateAndNormalizeEditableFieldValues(
+                request == null ? Map.of() : request.fieldValues(),
+                templateFields,
+                selectOptionsByFieldKey
+        );
+        String workspaceId = requireNonBlank(request == null ? null : request.workspaceId(), "workspaceId is required.");
+        String moduleInstanceId = requireNonBlank(
+                request == null ? null : request.moduleInstanceId(),
+                "moduleInstanceId is required."
+        );
+        String actorId = requireNonBlank(request == null ? null : request.actorId(), "actorId is required.");
+        RecordEntity record = loadRuntimeRecord(templateDefinition, publicId, workspaceId, moduleInstanceId);
+        String currentStatus = recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc(record.getId())
+                .map(RecordStatusEntity::getStatus)
+                .orElse(templateDefinition.getInitialStatus());
+
+        OffsetDateTime now = OffsetDateTime.now();
+        String correlationId = "corr-" + UUID.randomUUID();
+
+        recordFieldValueRepository.deleteByRecordId(record.getId());
+        for (Map.Entry<String, String> fieldValue : normalizedFieldValues.entrySet()) {
+            recordFieldValueRepository.save(new RecordFieldValueEntity(
+                    UUID.randomUUID().toString(),
+                    record.getId(),
+                    fieldValue.getKey(),
+                    fieldValue.getValue(),
+                    now
+            ));
+        }
+
+        record.touch(now);
+        recordRepository.save(record);
+
+        auditLogRepository.save(new AuditLogEntity(
+                UUID.randomUUID().toString(),
+                workspaceId,
+                moduleInstanceId,
+                record.getId(),
+                "runtime.record_updated",
+                actorId,
+                correlationId,
+                "Updated runtime record fields.",
+                now
+        ));
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("publicId", record.getPublicId());
+        payload.put("templateVersion", templateDefinition.getTemplateVersion());
+        payload.put("changedFields", normalizedFieldValues.keySet().stream().toList());
+
+        eventPublisher.publish(new DomainEventPayload(
+                UUID.randomUUID().toString(),
+                "runtime.record_updated",
+                1,
+                now,
+                SOURCE_SERVICE,
+                workspaceId,
+                moduleInstanceId,
+                record.getId(),
+                templateDefinition.getRecordType(),
+                correlationId,
+                "cmd-update-" + record.getId(),
+                templateDefinition.getTemplateId(),
+                actorId,
+                payload
+        ));
+
+        return new GenericRuntimeRecordSummaryResponse(
+                record.getPublicId(),
+                templateDefinition.getTemplateId(),
+                templateDefinition.getTemplateVersion(),
+                templateDefinition.getRecordType(),
+                currentStatus,
+                record.getCreatedAt(),
+                normalizedFieldValues
+        );
+    }
+
+    @Override
     public List<GenericRuntimeTimelineItemResponse> getTimeline(
             String templateId,
             String publicId,
@@ -479,7 +587,9 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
 
         List<GenericRuntimeTimelineItemResponse> items = new java.util.ArrayList<>();
         for (DomainEventEntity event : domainEventRepository.findByRecordIdOrderByOccurredAtDesc(record.getId())) {
-            if ("runtime.record_created".equals(event.getEventType()) || "runtime.status_changed".equals(event.getEventType())) {
+            if ("runtime.record_created".equals(event.getEventType())
+                    || "runtime.status_changed".equals(event.getEventType())
+                    || "runtime.record_updated".equals(event.getEventType())) {
                 items.add(toTimelineItem(event));
             }
         }
@@ -725,6 +835,46 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         return normalizedValues;
     }
 
+    private Map<String, String> validateAndNormalizeEditableFieldValues(
+            Map<String, Object> rawFieldValues,
+            List<TemplateFieldEntity> templateFields,
+            Map<String, List<TemplateFieldOptionEntity>> selectOptionsByFieldKey
+    ) {
+        Map<String, Object> fieldValues = rawFieldValues == null ? Map.of() : rawFieldValues;
+        for (String suppliedField : fieldValues.keySet()) {
+            if (PROTECTED_FIELD_KEYS.contains(suppliedField)) {
+                throw badRequest(
+                        "runtime_field_not_editable",
+                        "Runtime field is not editable.",
+                        suppliedField,
+                        "This field is managed by TrackFlow and cannot be edited here."
+                );
+            }
+        }
+
+        try {
+            return validateAndNormalizeFieldValues(fieldValues, templateFields, selectOptionsByFieldKey);
+        } catch (RuntimeApiException exception) {
+            if ("runtime_unsupported_field".equals(exception.code())) {
+                throw new RuntimeApiException(
+                        exception.status(),
+                        "unsupported_runtime_field",
+                        exception.getMessage(),
+                        exception.fieldErrors()
+                );
+            }
+            if ("runtime_required_field_missing".equals(exception.code())) {
+                throw new RuntimeApiException(
+                        exception.status(),
+                        "missing_required_field",
+                        exception.getMessage(),
+                        exception.fieldErrors()
+                );
+            }
+            throw exception;
+        }
+    }
+
     private boolean isBlankValue(Object value) {
         return value == null || (value instanceof String text && text.trim().isEmpty());
     }
@@ -868,6 +1018,7 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         String type = switch (event.getEventType()) {
             case "runtime.record_created" -> "runtime_record_created";
             case "runtime.status_changed" -> "runtime_status_changed";
+            case "runtime.record_updated" -> "runtime_record_updated";
             default -> event.getEventType();
         };
 
@@ -897,6 +1048,7 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                     + payload.getOrDefault("previousStatus", "unknown")
                     + " -> "
                     + payload.getOrDefault("newStatus", "unknown");
+            case "runtime_record_updated" -> "Updated runtime record fields.";
             default -> "Runtime activity recorded";
         };
     }
@@ -906,6 +1058,11 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("previousStatus", payload.get("previousStatus"));
             metadata.put("newStatus", payload.get("newStatus"));
+            return metadata;
+        }
+        if ("runtime_record_updated".equals(type)) {
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("changedFields", payload.get("changedFields"));
             return metadata;
         }
 

@@ -22,6 +22,7 @@ import com.trackflow.bff.runtime.api.RuntimeRecordListResponse;
 import com.trackflow.bff.runtime.api.RuntimeRecordResponse;
 import com.trackflow.bff.runtime.api.RuntimeTimelineItemResponse;
 import com.trackflow.bff.runtime.api.RuntimeTimelineResponse;
+import com.trackflow.bff.runtime.api.UpdateRuntimeRecordRequest;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -389,6 +390,83 @@ class RuntimeTemplateBffServiceTest {
                     assertThat(exception.fieldErrors()).singleElement().satisfies(fieldError -> {
                         assertThat(fieldError.field()).isEqualTo("status");
                         assertThat(fieldError.message()).isEqualTo("Status is not allowed for this template.");
+                    });
+                });
+
+        server.verify();
+    }
+
+    @Test
+    void updateRecordProxiesBackendRuntimeEdit() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-200"))
+                .andExpect(method(HttpMethod.PUT))
+                .andExpect(content().json("""
+                        {
+                          "workspaceId": "workspace-123",
+                          "moduleInstanceId": "module-456",
+                          "actorId": "user-001",
+                          "fieldValues": {
+                            "name": "Trip to Mendoza",
+                            "category": "business"
+                          }
+                        }
+                        """))
+                .andRespond(withSuccess("""
+                        {
+                          "publicId": "REC-200",
+                          "templateId": "travel-planner",
+                          "templateVersion": 1,
+                          "recordType": "travel-plan",
+                          "status": "booked",
+                          "createdAt": "2026-05-13T10:15:30Z",
+                          "fieldValues": {
+                            "name": "Trip to Mendoza",
+                            "category": "business"
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        RuntimeRecordResponse response = runtimeTemplateBffService.updateRecord(
+                "travel-planner",
+                "REC-200",
+                new UpdateRuntimeRecordRequest(Map.of("name", "Trip to Mendoza", "category", "business"))
+        );
+
+        assertThat(response.publicId()).isEqualTo("REC-200");
+        assertThat(response.status()).isEqualTo("booked");
+        assertThat(response.fieldValues()).containsEntry("name", "Trip to Mendoza");
+        verify(runtimeContextResolver).resolve("travel-planner");
+        server.verify();
+    }
+
+    @Test
+    void updateRecordPreservesStructuredFieldErrors() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-200"))
+                .andRespond(withBadRequest()
+                        .body("""
+                                {
+                                  "code": "missing_required_field",
+                                  "message": "Runtime record is missing required fields.",
+                                  "fieldErrors": [
+                                    {"field": "name", "message": "Name is required."}
+                                  ]
+                                }
+                                """)
+                        .contentType(MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> runtimeTemplateBffService.updateRecord(
+                "travel-planner",
+                "REC-200",
+                new UpdateRuntimeRecordRequest(Map.of("category", "business"))
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> {
+                    RuntimeApiException exception = (RuntimeApiException) error;
+                    assertThat(exception.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.code()).isEqualTo("missing_required_field");
+                    assertThat(exception.fieldErrors()).singleElement().satisfies(fieldError -> {
+                        assertThat(fieldError.field()).isEqualTo("name");
+                        assertThat(fieldError.message()).isEqualTo("Name is required.");
                     });
                 });
 

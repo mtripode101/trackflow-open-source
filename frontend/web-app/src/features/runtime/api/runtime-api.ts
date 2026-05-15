@@ -8,6 +8,7 @@ import type {
   RuntimeRecordList,
   RuntimeTimeline,
   RuntimeTimelineItem,
+  UpdateRuntimeRecordInput,
 } from "../types/runtime";
 
 export async function createRuntimeRecord(input: CreateRuntimeRecordInput): Promise<RuntimeRecord> {
@@ -79,4 +80,23 @@ export async function addRuntimeNote(input: AddRuntimeNoteInput): Promise<Runtim
   );
 
   return readJson<RuntimeTimelineItem>(response, "Could not add the runtime note.");
+}
+
+export async function updateRuntimeRecord(
+  input: UpdateRuntimeRecordInput,
+): Promise<RuntimeRecordDetail> {
+  const response = await apiFetch(
+    `/api/v1/runtime/templates/${input.templateId}/records/${input.publicId}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        fieldValues: input.fieldValues,
+      }),
+    },
+  );
+
+  return readJson<RuntimeRecordDetail>(response, "Could not update the runtime record.");
 }

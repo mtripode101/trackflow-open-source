@@ -8,8 +8,10 @@ import {
   changeRuntimeRecordStatus,
   fetchRuntimeRecord,
   fetchRuntimeTimeline,
+  updateRuntimeRecord,
 } from "../api/runtime-api";
 import { RuntimeRecordDetailPage } from "./RuntimeRecordDetailPage";
+import { ApiError } from "../../../shared/api/http-client";
 
 vi.mock("../../templates/api/templates-api", () => ({
   fetchTemplateDetail: vi.fn(),
@@ -20,6 +22,7 @@ vi.mock("../api/runtime-api", () => ({
   changeRuntimeRecordStatus: vi.fn(),
   fetchRuntimeRecord: vi.fn(),
   fetchRuntimeTimeline: vi.fn(),
+  updateRuntimeRecord: vi.fn(),
 }));
 
 const fetchTemplateDetailMock = vi.mocked(fetchTemplateDetail);
@@ -27,6 +30,7 @@ const addRuntimeNoteMock = vi.mocked(addRuntimeNote);
 const changeRuntimeRecordStatusMock = vi.mocked(changeRuntimeRecordStatus);
 const fetchRuntimeRecordMock = vi.mocked(fetchRuntimeRecord);
 const fetchRuntimeTimelineMock = vi.mocked(fetchRuntimeTimeline);
+const updateRuntimeRecordMock = vi.mocked(updateRuntimeRecord);
 
 function renderRuntimeRecordDetailPage(
   initialEntry = "/app/runtime/templates/travel-planner/records/REC-200",
@@ -60,6 +64,7 @@ describe("RuntimeRecordDetailPage", () => {
     changeRuntimeRecordStatusMock.mockReset();
     fetchRuntimeRecordMock.mockReset();
     fetchRuntimeTimelineMock.mockReset();
+    updateRuntimeRecordMock.mockReset();
   });
 
   afterEach(() => {
@@ -104,6 +109,7 @@ describe("RuntimeRecordDetailPage", () => {
     );
     expect(await screen.findByText("Record created")).toBeInTheDocument();
     expect(screen.getByText("Status changed")).toBeInTheDocument();
+    expect(screen.getByText("Record updated")).toBeInTheDocument();
     expect(screen.getByText("Note added")).toBeInTheDocument();
   });
 
@@ -115,6 +121,118 @@ describe("RuntimeRecordDetailPage", () => {
 
     expect(await screen.findByText("Runtime record unavailable.")).toBeInTheDocument();
     expect(screen.getByText("Runtime record not found.")).toBeInTheDocument();
+  });
+
+  test("edits runtime fields and refreshes detail state", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-200",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T11:00:00Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+        phase: "planning",
+        notes: "Window seat",
+      },
+    });
+    fetchRuntimeTimelineMock.mockResolvedValue(runtimeTimeline());
+    updateRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-200",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T11:00:00Z",
+      fieldValues: {
+        destination: "Mendoza",
+        phase: "booked",
+        notes: "Updated after call.",
+      },
+    });
+
+    renderRuntimeRecordDetailPage();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit fields" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Edit fields" }));
+    expect(screen.getByLabelText(/Destination/)).toHaveValue("Buenos Aires");
+    expect(screen.getByLabelText(/Phase/)).toHaveValue("planning");
+    fireEvent.change(screen.getByLabelText(/Destination/), { target: { value: "Mendoza" } });
+    fireEvent.change(screen.getByLabelText(/Phase/), { target: { value: "booked" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(updateRuntimeRecordMock).toHaveBeenCalled());
+    expect(updateRuntimeRecordMock.mock.calls[0][0]).toEqual({
+      templateId: "travel-planner",
+      publicId: "REC-200",
+      fieldValues: expect.objectContaining({
+        destination: "Mendoza",
+        phase: "booked",
+      }),
+    });
+    expect(updateRuntimeRecordMock.mock.calls[0][0].fieldValues).not.toHaveProperty("status");
+    expect(await screen.findByText("Runtime record updated.")).toBeInTheDocument();
+  });
+
+  test("canceling edit restores read-only view", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-200",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T11:00:00Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+        phase: "planning",
+      },
+    });
+    fetchRuntimeTimelineMock.mockResolvedValue(runtimeTimeline());
+
+    renderRuntimeRecordDetailPage();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit fields" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Edit fields" }));
+    fireEvent.change(screen.getByLabelText(/Destination/), { target: { value: "Mendoza" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByText("Buenos Aires")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
+
+  test("renders runtime edit validation errors inline", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-200",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T11:00:00Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+        phase: "planning",
+      },
+    });
+    fetchRuntimeTimelineMock.mockResolvedValue(runtimeTimeline());
+    updateRuntimeRecordMock.mockRejectedValue(
+      new ApiError("Runtime record is missing required fields.", 400, "missing_required_field", [
+        { field: "destination", message: "Destination is required." },
+      ]),
+    );
+
+    renderRuntimeRecordDetailPage();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit fields" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Edit fields" }));
+    fireEvent.change(screen.getByLabelText(/Destination/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Destination is required.")).toBeInTheDocument();
+    expect(screen.getByText("Runtime record is missing required fields.")).toBeInTheDocument();
   });
 
   test("changes status and renders success feedback", async () => {
@@ -302,6 +420,15 @@ function runtimeTimeline() {
         metadata: {
           previousStatus: "planning",
           newStatus: "booked",
+        },
+      },
+      {
+        type: "runtime_record_updated",
+        createdAt: "2026-05-13T11:07:00Z",
+        actor: "user-001",
+        message: "Updated runtime record fields.",
+        metadata: {
+          changedFields: ["destination", "notes"],
         },
       },
       {

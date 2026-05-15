@@ -191,6 +191,23 @@ class AuthControllerSecurityTest {
     }
 
     @Test
+    void protectedRuntimeEditEndpointRejectsUnauthenticatedRequest() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/v1/runtime/templates/travel-planner/records/REC-123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fieldValues": {
+                                    "name": "Trip to Mendoza"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(runtimeTemplateBffService);
+    }
+
+    @Test
     void templateAdminPreflightRequestIsAllowedForDraftUpdate() throws Exception {
         mockMvc.perform(options("/api/v1/template-admin/templates/travel-planner/draft")
                         .header("Origin", "http://localhost:5173")

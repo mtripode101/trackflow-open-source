@@ -3,13 +3,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { fetchTemplateDetail } from "../../templates/api/templates-api";
 import { TemplateLifecycleBadge } from "../../templates/components/TemplateLifecycleBadge";
+import type { TemplateFieldPreview } from "../../templates/types/template-catalog";
 import {
   addRuntimeNote,
   changeRuntimeRecordStatus,
   fetchRuntimeRecord,
   fetchRuntimeTimeline,
+  updateRuntimeRecord,
 } from "../api/runtime-api";
 import { runtimeQueryKeys } from "../api/query-keys";
+import { ApiError } from "../../../shared/api/http-client";
 
 const pageWidthStyle = {
   maxWidth: 1040,
@@ -31,6 +34,8 @@ export function RuntimeRecordDetailPage() {
   const queryClient = useQueryClient();
   const [statusDraft, setStatusDraft] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
+  const [editValues, setEditValues] = useState<Record<string, string>>({});
 
   const templateQuery = useQuery({
     queryKey: runtimeQueryKeys.template(templateId),
@@ -82,11 +87,28 @@ export function RuntimeRecordDetailPage() {
     },
   });
 
+  const updateRecordMutation = useMutation({
+    mutationFn: updateRuntimeRecord,
+    onSuccess: async (record) => {
+      setIsEditing(false);
+      setEditValues(record.fieldValues);
+      await queryClient.invalidateQueries({ queryKey: runtimeQueryKeys.record(templateId, publicId) });
+      await queryClient.invalidateQueries({ queryKey: runtimeQueryKeys.records(templateId) });
+      await queryClient.invalidateQueries({ queryKey: runtimeQueryKeys.timeline(templateId, publicId) });
+    },
+  });
+
   useEffect(() => {
     if (recordQuery.data?.status) {
       setStatusDraft(recordQuery.data.status);
     }
   }, [recordQuery.data?.status]);
+
+  useEffect(() => {
+    if (recordQuery.data?.fieldValues && !isEditing) {
+      setEditValues(recordQuery.data.fieldValues);
+    }
+  }, [isEditing, recordQuery.data?.fieldValues]);
 
   const unavailableMessage = templateQuery.isError
     ? (templateQuery.error as Error).message
@@ -147,6 +169,36 @@ export function RuntimeRecordDetailPage() {
       note: noteDraft,
     });
   }
+
+  function startEditing() {
+    setEditValues(recordQuery.data?.fieldValues ?? {});
+    updateRecordMutation.reset();
+    setIsEditing(true);
+  }
+
+  function cancelEditing() {
+    setEditValues(recordQuery.data?.fieldValues ?? {});
+    updateRecordMutation.reset();
+    setIsEditing(false);
+  }
+
+  function handleEditSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!templateId || !publicId) {
+      return;
+    }
+
+    updateRecordMutation.mutate({
+      templateId,
+      publicId,
+      fieldValues: editValues,
+    });
+  }
+
+  const editFieldErrors = updateRecordMutation.error instanceof ApiError
+    ? updateRecordMutation.error.fieldErrors
+    : [];
 
   return (
     <main style={pageWidthStyle}>
@@ -288,22 +340,100 @@ export function RuntimeRecordDetailPage() {
             <div style={{ display: "grid", gap: "0.2rem", marginBottom: "0.85rem" }}>
               <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#0f172a" }}>Field values</h2>
               <span style={{ color: "#64748b", fontSize: "0.92rem" }}>
-                Read-only runtime values stored for this record.
+                Editable runtime values stored for this record. Status changes stay separate.
               </span>
             </div>
-            {orderedFieldEntries.length === 0 ? (
-              <span style={{ color: "#475569" }}>No field values were stored for this record.</span>
+            {!isEditing ? (
+              <div style={{ display: "grid", gap: "0.85rem" }}>
+                {orderedFieldEntries.length === 0 ? (
+                  <span style={{ color: "#475569" }}>No field values were stored for this record.</span>
+                ) : (
+                  <dl style={{ margin: 0, display: "grid", gap: "0.85rem" }}>
+                    {orderedFieldEntries.map((entry) => (
+                      <div key={entry.key} style={{ borderBottom: "1px solid #e2e8f0", paddingBottom: "0.85rem" }}>
+                        <dt style={{ fontWeight: 700, color: "#475569" }}>{entry.label}</dt>
+                        <dd style={{ margin: "0.25rem 0 0", color: "#0f172a", whiteSpace: "pre-wrap" }}>
+                          {entry.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                <button
+                  type="button"
+                  onClick={startEditing}
+                  style={{
+                    justifySelf: "start",
+                    border: "1px solid #0f766e",
+                    borderRadius: 10,
+                    backgroundColor: "#0f766e",
+                    color: "#ffffff",
+                    padding: "0.72rem 1rem",
+                    fontWeight: 700,
+                  }}
+                >
+                  Edit fields
+                </button>
+                {updateRecordMutation.isSuccess ? (
+                  <p style={{ color: "#0f766e", margin: 0 }}>Runtime record updated.</p>
+                ) : null}
+              </div>
             ) : (
-              <dl style={{ margin: 0, display: "grid", gap: "0.85rem" }}>
-                {orderedFieldEntries.map((entry) => (
-                  <div key={entry.key} style={{ borderBottom: "1px solid #e2e8f0", paddingBottom: "0.85rem" }}>
-                    <dt style={{ fontWeight: 700, color: "#475569" }}>{entry.label}</dt>
-                    <dd style={{ margin: "0.25rem 0 0", color: "#0f172a", whiteSpace: "pre-wrap" }}>
-                      {entry.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <form onSubmit={handleEditSubmit} style={{ display: "grid", gap: "0.85rem" }}>
+                {templateQuery.data.fields.map((field) => {
+                  const fieldError = editFieldErrors.find((error) => error.field === field.key);
+                  return (
+                    <label key={field.key} style={{ display: "grid", gap: "0.35rem" }}>
+                      <span style={{ color: "#475569", fontWeight: 700 }}>
+                        {field.label}
+                        {field.required ? " *" : ""}
+                      </span>
+                      {renderEditField(
+                        field,
+                        editValues[field.key] ?? "",
+                        (value) => setEditValues((current) => ({ ...current, [field.key]: value })),
+                      )}
+                      {fieldError ? (
+                        <span style={{ color: "#b91c1c", fontSize: "0.9rem" }}>{fieldError.message}</span>
+                      ) : null}
+                    </label>
+                  );
+                })}
+                {updateRecordMutation.isError ? (
+                  <p style={{ color: "#b91c1c", margin: 0 }}>{(updateRecordMutation.error as Error).message}</p>
+                ) : null}
+                <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap" }}>
+                  <button
+                    type="submit"
+                    disabled={updateRecordMutation.isPending}
+                    style={{
+                      border: "1px solid #0f766e",
+                      borderRadius: 10,
+                      backgroundColor: "#0f766e",
+                      color: "#ffffff",
+                      padding: "0.72rem 1rem",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {updateRecordMutation.isPending ? "Saving..." : "Save changes"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    disabled={updateRecordMutation.isPending}
+                    style={{
+                      border: "1px solid #cbd5e1",
+                      borderRadius: 10,
+                      backgroundColor: "#ffffff",
+                      color: "#0f172a",
+                      padding: "0.72rem 1rem",
+                      fontWeight: 700,
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
             )}
           </section>
 
@@ -396,9 +526,58 @@ function formatActivityType(type: string) {
       return "Status changed";
     case "runtime_note_added":
       return "Note added";
+    case "runtime_record_updated":
+      return "Record updated";
     default:
       return "Activity";
   }
+}
+
+function renderEditField(
+  field: TemplateFieldPreview,
+  value: string,
+  onChange: (value: string) => void,
+) {
+  const baseStyle = {
+    border: "1px solid #cbd5e1",
+    borderRadius: 10,
+    padding: "0.68rem 0.8rem",
+    font: "inherit",
+    backgroundColor: "#ffffff",
+  } as const;
+
+  if (field.type === "textarea") {
+    return (
+      <textarea
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        rows={4}
+        style={{ ...baseStyle, resize: "vertical" }}
+      />
+    );
+  }
+
+  if (field.type === "select") {
+    return (
+      <select value={value} onChange={(event) => onChange(event.target.value)} style={baseStyle}>
+        <option value="">Select {field.label}</option>
+        {(field.options ?? []).map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
+  return (
+    <input
+      type={field.type === "number" || field.type === "date" || field.type === "url" ? field.type : "text"}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      style={baseStyle}
+    />
+  );
 }
 
 function formatCreatedAt(value: string) {

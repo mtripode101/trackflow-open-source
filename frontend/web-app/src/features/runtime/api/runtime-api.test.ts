@@ -7,6 +7,7 @@ import {
   fetchRuntimeTimeline,
   fetchRuntimeRecord,
   fetchRuntimeRecords,
+  updateRuntimeRecord,
 } from "./runtime-api";
 
 describe("runtime-api", () => {
@@ -250,5 +251,54 @@ describe("runtime-api", () => {
       }),
     );
     expect(response.type).toBe("runtime_note_added");
+  });
+
+  test("updates runtime record field values through the BFF endpoint", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          publicId: "REC-200",
+          templateId: "travel-planner",
+          templateVersion: 1,
+          recordType: "trip",
+          status: "booked",
+          createdAt: "2026-05-13T10:15:30Z",
+          fieldValues: {
+            destination: "Mendoza",
+            phase: "booked",
+          },
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+          },
+        },
+      ),
+    );
+
+    const response = await updateRuntimeRecord({
+      templateId: "travel-planner",
+      publicId: "REC-200",
+      fieldValues: {
+        destination: "Mendoza",
+        phase: "booked",
+      },
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8095/api/v1/runtime/templates/travel-planner/records/REC-200",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({
+          fieldValues: {
+            destination: "Mendoza",
+            phase: "booked",
+          },
+        }),
+      }),
+    );
+    expect(response.fieldValues.destination).toBe("Mendoza");
+    expect(response.status).toBe("booked");
   });
 });

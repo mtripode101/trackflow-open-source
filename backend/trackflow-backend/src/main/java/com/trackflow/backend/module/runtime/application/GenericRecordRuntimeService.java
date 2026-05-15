@@ -6,6 +6,7 @@ import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeNoteRequest;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeTimelineItemResponse;
+import com.trackflow.backend.module.runtime.api.UpdateGenericRuntimeRecordRequest;
 import java.util.List;
 
 public interface GenericRecordRuntimeService {
@@ -25,6 +26,12 @@ public interface GenericRecordRuntimeService {
             String templateId,
             String publicId,
             ChangeGenericRuntimeRecordStatusRequest request
+    );
+
+    GenericRuntimeRecordSummaryResponse updateRecord(
+            String templateId,
+            String publicId,
+            UpdateGenericRuntimeRecordRequest request
     );
 
     List<GenericRuntimeTimelineItemResponse> getTimeline(

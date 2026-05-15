@@ -17,6 +17,7 @@ import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeRecordReques
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeTimelineItemResponse;
+import com.trackflow.backend.module.runtime.api.UpdateGenericRuntimeRecordRequest;
 import com.trackflow.backend.module.runtime.application.impl.GenericRecordRuntimeServiceImpl;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogRepository;
@@ -726,6 +727,232 @@ class GenericRecordRuntimeServiceTest {
     }
 
     @Test
+    void updateRuntimeRecordReplacesFieldValuesAndPreservesStatus() {
+        stubActiveTemplate();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "REC-200"
+        )).thenReturn(Optional.of(existingRuntimeRecord("record-new", "travel-planner", "travel-plan", "REC-200")));
+        when(recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc("record-new"))
+                .thenReturn(Optional.of(new RecordStatusEntity(
+                        "status-current",
+                        "record-new",
+                        "booked",
+                        OffsetDateTime.parse("2026-05-13T11:05:00Z"),
+                        AUTH_ACTOR_ID
+                )));
+
+        GenericRuntimeRecordSummaryResponse response = genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-200",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of(
+                                "name", "Trip to Mendoza",
+                                "owner", "Martin",
+                                "notes", "Updated after call.",
+                                "budget", "2500",
+                                "startDate", "2026-10-10",
+                                "link", "https://example.com/mendoza",
+                                "category", "business"
+                        )
+                )
+        );
+
+        verify(recordFieldValueRepository).deleteByRecordId("record-new");
+        verify(recordFieldValueRepository, org.mockito.Mockito.times(7)).save(fieldCaptor.capture());
+        verify(recordRepository).save(recordCaptor.capture());
+        verify(auditLogRepository).save(auditCaptor.capture());
+        verify(eventPublisher).publish(eventCaptor.capture());
+        verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
+
+        assertThat(response.status()).isEqualTo("booked");
+        assertThat(response.fieldValues())
+                .containsEntry("name", "Trip to Mendoza")
+                .containsEntry("category", "business");
+        assertThat(fieldCaptor.getAllValues())
+                .extracting(RecordFieldValueEntity::getFieldName)
+                .containsExactly("name", "owner", "notes", "startDate", "budget", "link", "category");
+        assertThat(auditCaptor.getValue().getAction()).isEqualTo("runtime.record_updated");
+        assertThat(eventCaptor.getValue().eventType()).isEqualTo("runtime.record_updated");
+        assertThat(eventCaptor.getValue().payload()).containsKey("changedFields");
+    }
+
+    @Test
+    void updateRuntimeRecordRejectsInvalidFieldValue() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-200",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan", "budget", "not-a-number")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_invalid_field_value"));
+
+        verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void updateRuntimeRecordRejectsMissingRequiredField() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-200",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("owner", "Martin")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("missing_required_field"));
+
+        verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void updateRuntimeRecordRejectsUnsupportedField() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-200",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan", "unknown", "value")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("unsupported_runtime_field"));
+
+        verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void updateRuntimeRecordRejectsProtectedField() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-200",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan", "status", "booked")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_field_not_editable"));
+
+        verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void updateRuntimeRecordPreservesSelectValidation() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-200",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan", "category", "invalid-choice")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("invalid_select_option"));
+
+        verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void updateRuntimeRecordRejectsMissingRecord() {
+        stubActiveTemplate();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "REC-404"
+        )).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-404",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_record_not_found"));
+
+        verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void updateRuntimeRecordRejectsTemplateMismatch() {
+        stubActiveTemplate();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "REC-999"
+        )).thenReturn(Optional.of(existingRuntimeRecord("record-other", "project-tracker", "project", "REC-999")));
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-999",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_template_mismatch"));
+
+        verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void updateRuntimeRecordRejectsInactiveTemplate() {
+        when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
+                .thenReturn(Optional.of(templateDefinition("travel-planner", "draft", false)));
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-200",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("template_not_active"));
+
+        verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
     void runtimeTimelineReturnsCreatedStatusAndNoteItemsOldestFirst() {
         stubActiveTemplateDefinition();
         when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
@@ -734,8 +961,9 @@ class GenericRecordRuntimeServiceTest {
                 "REC-200"
         )).thenReturn(Optional.of(existingRuntimeRecord("record-new", "travel-planner", "travel-plan", "REC-200")));
         when(domainEventRepository.findByRecordIdOrderByOccurredAtDesc("record-new")).thenReturn(List.of(
-                runtimeStatusChangedEvent(),
-                runtimeRecordCreatedEvent()
+            runtimeStatusChangedEvent(),
+            runtimeRecordUpdatedEvent(),
+            runtimeRecordCreatedEvent()
         ));
         when(noteRepository.findByRecordIdOrderByCreatedAtDesc("record-new")).thenReturn(List.of(
                 new NoteEntity(
@@ -758,12 +986,13 @@ class GenericRecordRuntimeServiceTest {
 
         assertThat(response)
                 .extracting(GenericRuntimeTimelineItemResponse::type)
-                .containsExactly("runtime_record_created", "runtime_status_changed", "runtime_note_added");
+                .containsExactly("runtime_record_created", "runtime_status_changed", "runtime_record_updated", "runtime_note_added");
         assertThat(response.get(1).message()).isEqualTo("Changed status: planned -> booked");
         assertThat(response.get(1).metadata())
                 .containsEntry("previousStatus", "planned")
                 .containsEntry("newStatus", "booked");
-        assertThat(response.get(2).message()).contains("Flight booked for June.");
+        assertThat(response.get(2).message()).isEqualTo("Updated runtime record fields.");
+        assertThat(response.get(3).message()).contains("Flight booked for June.");
     }
 
     @Test
@@ -975,6 +1204,28 @@ class GenericRecordRuntimeServiceTest {
                         "publicId", "REC-200",
                         "previousStatus", "planned",
                         "newStatus", "booked"
+                )
+        );
+    }
+
+    private DomainEventEntity runtimeRecordUpdatedEvent() {
+        return new DomainEventEntity(
+                "event-updated",
+                "runtime.record_updated",
+                1,
+                OffsetDateTime.parse("2026-05-13T11:15:00Z"),
+                "trackflow-backend",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "record-new",
+                "travel-plan",
+                "corr-updated",
+                "cmd-updated",
+                "travel-planner",
+                AUTH_ACTOR_ID,
+                Map.of(
+                        "publicId", "REC-200",
+                        "changedFields", List.of("name", "notes")
                 )
         );
     }

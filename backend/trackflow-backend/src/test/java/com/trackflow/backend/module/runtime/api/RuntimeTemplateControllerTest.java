@@ -4,6 +4,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -155,6 +156,49 @@ class RuntimeTemplateControllerTest {
 
         verify(genericRecordRuntimeService)
                 .changeStatus(
+                        org.mockito.ArgumentMatchers.eq("travel-planner"),
+                        org.mockito.ArgumentMatchers.eq("REC-002"),
+                        org.mockito.ArgumentMatchers.any()
+                );
+    }
+
+    @Test
+    void updateRuntimeRecordReturnsPublicSafeResponse() throws Exception {
+        given(genericRecordRuntimeService.updateRecord(
+                org.mockito.ArgumentMatchers.eq("travel-planner"),
+                org.mockito.ArgumentMatchers.eq("REC-002"),
+                org.mockito.ArgumentMatchers.any()
+        )).willReturn(new GenericRuntimeRecordSummaryResponse(
+                "REC-002",
+                "travel-planner",
+                1,
+                "travel-plan",
+                "booked",
+                OffsetDateTime.parse("2026-05-13T14:00:00Z"),
+                Map.of("name", "Trip to Mendoza")
+        ));
+
+        mockMvc.perform(put("/api/v1/internal/runtime/templates/travel-planner/records/REC-002")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "workspaceId": "workspace-123",
+                                  "moduleInstanceId": "module-456",
+                                  "actorId": "user-789",
+                                  "fieldValues": {
+                                    "name": "Trip to Mendoza"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicId").value("REC-002"))
+                .andExpect(jsonPath("$.templateId").value("travel-planner"))
+                .andExpect(jsonPath("$.status").value("booked"))
+                .andExpect(jsonPath("$.fieldValues.name").value("Trip to Mendoza"))
+                .andExpect(jsonPath("$.recordId").doesNotExist());
+
+        verify(genericRecordRuntimeService)
+                .updateRecord(
                         org.mockito.ArgumentMatchers.eq("travel-planner"),
                         org.mockito.ArgumentMatchers.eq("REC-002"),
                         org.mockito.ArgumentMatchers.any()

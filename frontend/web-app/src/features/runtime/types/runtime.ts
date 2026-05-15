@@ -44,3 +44,9 @@ export type AddRuntimeNoteInput = {
   publicId: string;
   note: string;
 };
+
+export type UpdateRuntimeRecordInput = {
+  templateId: string;
+  publicId: string;
+  fieldValues: Record<string, RuntimeFieldValue>;
+};
