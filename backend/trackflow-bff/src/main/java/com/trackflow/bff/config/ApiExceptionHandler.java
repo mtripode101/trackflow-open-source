@@ -73,7 +73,7 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(exception.status()).body(new ApiErrorResponse(
                 exception.code(),
                 exception.getMessage(),
-                List.of()
+                exception.fieldErrors()
         ));
     }
 

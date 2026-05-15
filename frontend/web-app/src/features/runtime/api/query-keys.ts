@@ -3,4 +3,6 @@ export const runtimeQueryKeys = {
   records: (templateId: string | undefined) => ["runtime", "records", templateId] as const,
   record: (templateId: string | undefined, publicId: string | undefined) =>
     ["runtime", "record", templateId, publicId] as const,
+  timeline: (templateId: string | undefined, publicId: string | undefined) =>
+    ["runtime", "timeline", templateId, publicId] as const,
 };

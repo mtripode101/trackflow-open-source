@@ -7,6 +7,7 @@ public record TemplateFieldMetadata(
         String key,
         String label,
         String type,
-        boolean required
+        boolean required,
+        java.util.List<TemplateFieldOptionMetadata> options
 ) {
 }

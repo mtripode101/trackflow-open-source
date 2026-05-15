@@ -6,6 +6,13 @@ export type TemplateDraftField = {
   fieldType: string;
   required: boolean;
   displayOrder: number;
+  options?: TemplateDraftFieldOption[];
+};
+
+export type TemplateDraftFieldOption = {
+  value: string;
+  label: string;
+  displayOrder: number;
 };
 
 export type TemplateDraftStatus = {

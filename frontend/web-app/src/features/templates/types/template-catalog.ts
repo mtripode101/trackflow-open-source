@@ -13,6 +13,12 @@ export type TemplateFieldPreview = {
   label: string;
   type: string;
   required: boolean;
+  options?: TemplateFieldOptionPreview[];
+};
+
+export type TemplateFieldOptionPreview = {
+  value: string;
+  label: string;
 };
 
 export type TemplateStatusPreview = {

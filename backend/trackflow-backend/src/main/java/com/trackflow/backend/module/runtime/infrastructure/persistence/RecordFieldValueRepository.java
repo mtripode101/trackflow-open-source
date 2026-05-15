@@ -9,4 +9,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface RecordFieldValueRepository extends JpaRepository<RecordFieldValueEntity, String> {
 
     List<RecordFieldValueEntity> findByRecordIdIn(List<String> recordIds);
+
+    void deleteByRecordId(String recordId);
 }

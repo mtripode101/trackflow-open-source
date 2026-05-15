@@ -61,6 +61,7 @@ describe("RuntimeFormPage", () => {
     expect(screen.getByLabelText("Start Date")).toHaveAttribute("type", "date");
     expect(screen.getByLabelText("Budget")).toHaveAttribute("type", "number");
     expect(screen.getByLabelText("Travel Mode")).toBeInstanceOf(HTMLSelectElement);
+    expect(screen.getByRole("option", { name: "Flight" })).toBeInTheDocument();
   });
 
   test("shows client-side required field feedback before submit", async () => {
@@ -95,6 +96,9 @@ describe("RuntimeFormPage", () => {
     fireEvent.change(screen.getByLabelText("Destination *"), {
       target: { value: "Buenos Aires" },
     });
+    fireEvent.change(screen.getByLabelText("Travel Mode"), {
+      target: { value: "flight" },
+    });
     fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
 
     await waitFor(() => expect(createRuntimeRecordMock).toHaveBeenCalled());
@@ -102,6 +106,7 @@ describe("RuntimeFormPage", () => {
       templateId: "travel-planner",
       fieldValues: {
         destination: "Buenos Aires",
+        travelMode: "flight",
       },
     });
     expect(await screen.findByText("Runtime record created.")).toBeInTheDocument();
@@ -112,7 +117,66 @@ describe("RuntimeFormPage", () => {
     );
   });
 
-  test("shows backend validation errors cleanly", async () => {
+  test("shows backend validation field errors next to inputs", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    createRuntimeRecordMock.mockRejectedValue(
+      new ApiError("Runtime record is missing required fields.", 400, "runtime_required_field_missing", [
+        { field: "destination", message: "Destination is required." },
+      ]),
+    );
+
+    renderRuntimeFormPage();
+
+    await waitFor(() => expect(screen.getByLabelText("Destination *")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Destination *"), {
+      target: { value: "Buenos Aires" },
+    });
+    fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
+
+    expect(await screen.findByText("Destination is required.")).toBeInTheDocument();
+    expect(screen.queryByText("Runtime record is missing required fields.")).not.toBeInTheDocument();
+  });
+
+  test("shows invalid select errors next to the select field", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    createRuntimeRecordMock.mockRejectedValue(
+      new ApiError("Runtime record validation failed.", 400, "invalid_select_option", [
+        { field: "travelMode", message: "Selected value is not allowed." },
+      ]),
+    );
+
+    renderRuntimeFormPage();
+
+    await waitFor(() => expect(screen.getByLabelText("Travel Mode")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Destination *"), {
+      target: { value: "Buenos Aires" },
+    });
+    fireEvent.change(screen.getByLabelText("Travel Mode"), {
+      target: { value: "flight" },
+    });
+    fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
+
+    expect(await screen.findByText("Selected value is not allowed.")).toBeInTheDocument();
+  });
+
+  test("select without options stays disabled and shows safe helper text", async () => {
+    fetchTemplateDetailMock.mockResolvedValue({
+      ...activeTemplate(),
+      fields: activeTemplate().fields.map((field) =>
+        field.key === "travelMode" ? { ...field, options: [] } : field,
+      ),
+    });
+
+    renderRuntimeFormPage();
+
+    await waitFor(() => expect(screen.getByLabelText("Travel Mode")).toBeInTheDocument());
+    expect(screen.getByLabelText("Travel Mode")).toBeDisabled();
+    expect(
+      screen.getByText("Select fields need option metadata before they can be submitted from this runtime UI."),
+    ).toBeInTheDocument();
+  });
+
+  test("keeps backend general validation errors visible", async () => {
     fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
     createRuntimeRecordMock.mockRejectedValue(
       new ApiError("Runtime record request failed validation.", 400, "validation_error"),
@@ -186,7 +250,16 @@ function activeTemplate() {
       { key: "bookingUrl", label: "Booking URL", type: "url", required: false },
       { key: "startDate", label: "Start Date", type: "date", required: false },
       { key: "budget", label: "Budget", type: "number", required: false },
-      { key: "travelMode", label: "Travel Mode", type: "select", required: false },
+      {
+        key: "travelMode",
+        label: "Travel Mode",
+        type: "select",
+        required: false,
+        options: [
+          { value: "flight", label: "Flight" },
+          { value: "train", label: "Train" },
+        ],
+      },
     ],
     statuses: [{ value: "planning", label: "Planning" }],
   };

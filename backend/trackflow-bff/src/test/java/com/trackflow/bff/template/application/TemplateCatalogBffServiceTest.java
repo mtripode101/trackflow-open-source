@@ -70,7 +70,8 @@ class TemplateCatalogBffServiceTest {
                               "key": "company",
                               "label": "Company",
                               "type": "text",
-                              "required": true
+                              "required": true,
+                              "options": []
                             }
                           ],
                           "statuses": [
@@ -87,7 +88,46 @@ class TemplateCatalogBffServiceTest {
         assertThat(template.templateId()).isEqualTo("job-search");
         assertThat(template.lifecycleStatus()).isEqualTo("active");
         assertThat(template.fields()).hasSize(1);
+        assertThat(template.fields().getFirst().options()).isEmpty();
         assertThat(template.statuses()).hasSize(1);
+        server.verify();
+    }
+
+    @Test
+    void getTemplateForwardsSelectOptions() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/templates/travel-planner"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {
+                          "templateId": "travel-planner",
+                          "name": "Travel Planner",
+                          "description": "Plan trips with a select field.",
+                          "fields": [
+                            {
+                              "key": "phase",
+                              "label": "Phase",
+                              "type": "select",
+                              "required": true,
+                              "options": [
+                                { "value": "planning", "label": "Planning" },
+                                { "value": "booked", "label": "Booked" }
+                              ]
+                            }
+                          ],
+                          "statuses": [
+                            {
+                              "value": "planning",
+                              "label": "Planning"
+                            }
+                          ]
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        TemplateDetailResponse template = templateCatalogBffService.getTemplate("travel-planner");
+
+        assertThat(template.fields().getFirst().options())
+                .extracting(option -> option.value() + ":" + option.label())
+                .containsExactly("planning:Planning", "booked:Booked");
         server.verify();
     }
 }

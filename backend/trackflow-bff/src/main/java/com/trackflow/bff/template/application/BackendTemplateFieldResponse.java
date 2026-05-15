@@ -4,6 +4,7 @@ public record BackendTemplateFieldResponse(
         String key,
         String label,
         String type,
-        boolean required
+        boolean required,
+        java.util.List<BackendTemplateFieldOptionResponse> options
 ) {
 }

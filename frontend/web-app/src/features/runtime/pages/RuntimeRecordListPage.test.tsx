@@ -61,6 +61,7 @@ describe("RuntimeRecordListPage", () => {
           fieldValues: {
             destination: "Buenos Aires",
             owner: "Martin",
+            phase: "planning",
           },
         },
       ],
@@ -74,10 +75,37 @@ describe("RuntimeRecordListPage", () => {
       "/app/runtime/templates/travel-planner/records/REC-200",
     );
     expect(screen.getByText("Buenos Aires")).toBeInTheDocument();
+    expect(screen.getByText("Planning")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create record" })).toHaveAttribute(
       "href",
       "/app/runtime/templates/travel-planner/create",
     );
+  });
+
+  test("renders a stable placeholder for blank preview values", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordsMock.mockResolvedValue({
+      records: [
+        {
+          publicId: "REC-201",
+          templateId: "travel-planner",
+          templateVersion: 1,
+          recordType: "trip",
+          status: "planning",
+          createdAt: "2026-05-13T11:00:00Z",
+          fieldValues: {
+            destination: "Buenos Aires",
+            phase: "planning",
+            owner: "",
+          },
+        },
+      ],
+    });
+
+    renderRuntimeListPage();
+
+    expect(await screen.findByRole("link", { name: "REC-201" })).toBeInTheDocument();
+    expect(screen.getByText("--")).toBeInTheDocument();
   });
 
   test("renders empty state when no records exist", async () => {
@@ -119,8 +147,17 @@ function activeTemplate() {
     lifecycleStatus: "active" as const,
     fields: [
       { key: "destination", label: "Destination", type: "text", required: true },
+      {
+        key: "phase",
+        label: "Phase",
+        type: "select",
+        required: true,
+        options: [
+          { value: "planning", label: "Planning" },
+          { value: "booked", label: "Booked" },
+        ],
+      },
       { key: "owner", label: "Owner", type: "text", required: false },
-      { key: "notes", label: "Notes", type: "textarea", required: false },
     ],
     statuses: [{ value: "planning", label: "Planning" }],
   };
