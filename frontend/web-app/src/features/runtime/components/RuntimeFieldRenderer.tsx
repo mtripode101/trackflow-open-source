@@ -13,6 +13,7 @@ type RuntimeFieldRendererProps = {
   field: TemplateFieldPreview;
   value: RuntimeFieldValue | "";
   errorMessage?: string;
+  useNativeRequired?: boolean;
   onChange: (fieldKey: string, value: RuntimeFieldValue | "") => void;
 };
 
@@ -20,6 +21,7 @@ export function RuntimeFieldRenderer({
   field,
   value,
   errorMessage,
+  useNativeRequired = true,
   onChange,
 }: RuntimeFieldRendererProps) {
   const labelText = `${field.label}${field.required ? " *" : ""}`;
@@ -28,7 +30,7 @@ export function RuntimeFieldRenderer({
     id: `runtime-field-${field.key}`,
     name: field.key,
     "aria-label": labelText,
-    required: field.required,
+    required: useNativeRequired && field.required,
     value,
     style: inputStyle,
   };

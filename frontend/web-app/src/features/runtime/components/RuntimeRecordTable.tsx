@@ -82,7 +82,7 @@ function formatCreatedAt(value: string) {
 }
 
 function formatFieldValue(field: TemplateFieldPreview, value: string | undefined) {
-  if (value === undefined) {
+  if (value === undefined || value.trim() === "") {
     return "--";
   }
 

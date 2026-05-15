@@ -28,7 +28,12 @@ export type ChangeRuntimeRecordStatusInput = {
 };
 
 export type RuntimeTimelineItem = {
-  type: "runtime_record_created" | "runtime_status_changed" | "runtime_note_added" | string;
+  type:
+    | "runtime_record_created"
+    | "runtime_status_changed"
+    | "runtime_note_added"
+    | "runtime_record_updated"
+    | string;
   createdAt: string;
   actor: string;
   message: string;

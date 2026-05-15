@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { fetchTemplateDetail } from "../../templates/api/templates-api";
 import { TemplateLifecycleBadge } from "../../templates/components/TemplateLifecycleBadge";
-import type { TemplateFieldPreview } from "../../templates/types/template-catalog";
 import {
   addRuntimeNote,
   changeRuntimeRecordStatus,
@@ -13,6 +12,8 @@ import {
 } from "../api/runtime-api";
 import { runtimeQueryKeys } from "../api/query-keys";
 import { ApiError } from "../../../shared/api/http-client";
+import { RuntimeFieldRenderer } from "../components/RuntimeFieldRenderer";
+import type { RuntimeFieldValue } from "../types/runtime";
 
 const pageWidthStyle = {
   maxWidth: 1040,
@@ -35,7 +36,7 @@ export function RuntimeRecordDetailPage() {
   const [statusDraft, setStatusDraft] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
   const [isEditing, setIsEditing] = useState(false);
-  const [editValues, setEditValues] = useState<Record<string, string>>({});
+  const [editValues, setEditValues] = useState<Record<string, RuntimeFieldValue | "">>({});
 
   const templateQuery = useQuery({
     queryKey: runtimeQueryKeys.template(templateId),
@@ -170,6 +171,13 @@ export function RuntimeRecordDetailPage() {
     });
   }
 
+  function handleNoteDraftChange(value: string) {
+    setNoteDraft(value);
+    if (addNoteMutation.isSuccess || addNoteMutation.isError) {
+      addNoteMutation.reset();
+    }
+  }
+
   function startEditing() {
     setEditValues(recordQuery.data?.fieldValues ?? {});
     updateRecordMutation.reset();
@@ -197,8 +205,8 @@ export function RuntimeRecordDetailPage() {
   }
 
   const editFieldErrors = updateRecordMutation.error instanceof ApiError
-    ? updateRecordMutation.error.fieldErrors
-    : [];
+    ? toFieldErrorMap(updateRecordMutation.error.fieldErrors)
+    : {};
 
   return (
     <main style={pageWidthStyle}>
@@ -219,7 +227,9 @@ export function RuntimeRecordDetailPage() {
         ) : null}
       </div>
 
-      {templateQuery.isLoading ? <div style={panelStyle}>Loading runtime record...</div> : null}
+      {templateQuery.isLoading || recordQuery.isLoading ? (
+        <div style={panelStyle}>Loading runtime record...</div>
+      ) : null}
 
       {unavailableMessage ? (
         <div style={{ ...panelStyle, color: "#b91c1c", display: "grid", gap: "0.45rem" }}>
@@ -375,32 +385,29 @@ export function RuntimeRecordDetailPage() {
                   Edit fields
                 </button>
                 {updateRecordMutation.isSuccess ? (
-                  <p style={{ color: "#0f766e", margin: 0 }}>Runtime record updated.</p>
+                  <p style={{ color: "#0f766e", margin: 0 }} aria-live="polite">
+                    Runtime record updated.
+                  </p>
                 ) : null}
               </div>
             ) : (
               <form onSubmit={handleEditSubmit} style={{ display: "grid", gap: "0.85rem" }}>
-                {templateQuery.data.fields.map((field) => {
-                  const fieldError = editFieldErrors.find((error) => error.field === field.key);
-                  return (
-                    <label key={field.key} style={{ display: "grid", gap: "0.35rem" }}>
-                      <span style={{ color: "#475569", fontWeight: 700 }}>
-                        {field.label}
-                        {field.required ? " *" : ""}
-                      </span>
-                      {renderEditField(
-                        field,
-                        editValues[field.key] ?? "",
-                        (value) => setEditValues((current) => ({ ...current, [field.key]: value })),
-                      )}
-                      {fieldError ? (
-                        <span style={{ color: "#b91c1c", fontSize: "0.9rem" }}>{fieldError.message}</span>
-                      ) : null}
-                    </label>
-                  );
-                })}
+                {templateQuery.data.fields.map((field) => (
+                  <RuntimeFieldRenderer
+                    key={field.key}
+                    field={field}
+                    value={editValues[field.key] ?? ""}
+                    errorMessage={editFieldErrors[field.key]}
+                    useNativeRequired={false}
+                    onChange={(fieldKey, value) =>
+                      setEditValues((current) => ({ ...current, [fieldKey]: value as RuntimeFieldValue | "" }))
+                    }
+                  />
+                ))}
                 {updateRecordMutation.isError ? (
-                  <p style={{ color: "#b91c1c", margin: 0 }}>{(updateRecordMutation.error as Error).message}</p>
+                  <p style={{ color: "#b91c1c", margin: 0 }} aria-live="polite">
+                    {(updateRecordMutation.error as Error).message}
+                  </p>
                 ) : null}
                 <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap" }}>
                   <button
@@ -441,7 +448,7 @@ export function RuntimeRecordDetailPage() {
             <div style={{ display: "grid", gap: "0.2rem", marginBottom: "0.85rem" }}>
               <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#0f172a" }}>Activity</h2>
               <span style={{ color: "#64748b", fontSize: "0.92rem" }}>
-                Runtime record creation, status changes, and notes.
+                Runtime record creation, edits, status changes, and notes.
               </span>
             </div>
 
@@ -450,7 +457,7 @@ export function RuntimeRecordDetailPage() {
                 <span style={{ color: "#475569", fontWeight: 700 }}>Add note</span>
                 <textarea
                   value={noteDraft}
-                  onChange={(event) => setNoteDraft(event.target.value)}
+                  onChange={(event) => handleNoteDraftChange(event.target.value)}
                   rows={3}
                   style={{
                     border: "1px solid #cbd5e1",
@@ -481,7 +488,9 @@ export function RuntimeRecordDetailPage() {
             </form>
 
             {addNoteMutation.isSuccess ? (
-              <p style={{ color: "#0f766e", margin: "0 0 0.8rem" }}>Note added.</p>
+              <p style={{ color: "#0f766e", margin: "0 0 0.8rem" }} aria-live="polite">
+                Note added.
+              </p>
             ) : null}
             {addNoteMutation.isError ? (
               <p style={{ color: "#b91c1c", margin: "0 0 0.8rem" }}>
@@ -533,51 +542,11 @@ function formatActivityType(type: string) {
   }
 }
 
-function renderEditField(
-  field: TemplateFieldPreview,
-  value: string,
-  onChange: (value: string) => void,
-) {
-  const baseStyle = {
-    border: "1px solid #cbd5e1",
-    borderRadius: 10,
-    padding: "0.68rem 0.8rem",
-    font: "inherit",
-    backgroundColor: "#ffffff",
-  } as const;
-
-  if (field.type === "textarea") {
-    return (
-      <textarea
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        rows={4}
-        style={{ ...baseStyle, resize: "vertical" }}
-      />
-    );
-  }
-
-  if (field.type === "select") {
-    return (
-      <select value={value} onChange={(event) => onChange(event.target.value)} style={baseStyle}>
-        <option value="">Select {field.label}</option>
-        {(field.options ?? []).map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    );
-  }
-
-  return (
-    <input
-      type={field.type === "number" || field.type === "date" || field.type === "url" ? field.type : "text"}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      style={baseStyle}
-    />
-  );
+function toFieldErrorMap(fieldErrors: Array<{ field: string; message: string }>) {
+  return fieldErrors.reduce<Record<string, string>>((errors, fieldError) => {
+    errors[fieldError.field] = fieldError.message;
+    return errors;
+  }, {});
 }
 
 function formatCreatedAt(value: string) {

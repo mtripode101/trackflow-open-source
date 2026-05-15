@@ -82,6 +82,32 @@ describe("RuntimeRecordListPage", () => {
     );
   });
 
+  test("renders a stable placeholder for blank preview values", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordsMock.mockResolvedValue({
+      records: [
+        {
+          publicId: "REC-201",
+          templateId: "travel-planner",
+          templateVersion: 1,
+          recordType: "trip",
+          status: "planning",
+          createdAt: "2026-05-13T11:00:00Z",
+          fieldValues: {
+            destination: "Buenos Aires",
+            phase: "planning",
+            owner: "",
+          },
+        },
+      ],
+    });
+
+    renderRuntimeListPage();
+
+    expect(await screen.findByRole("link", { name: "REC-201" })).toBeInTheDocument();
+    expect(screen.getByText("--")).toBeInTheDocument();
+  });
+
   test("renders empty state when no records exist", async () => {
     fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
     fetchRuntimeRecordsMock.mockResolvedValue({ records: [] });

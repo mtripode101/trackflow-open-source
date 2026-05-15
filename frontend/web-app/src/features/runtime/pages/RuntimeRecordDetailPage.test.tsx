@@ -123,6 +123,15 @@ describe("RuntimeRecordDetailPage", () => {
     expect(screen.getByText("Runtime record not found.")).toBeInTheDocument();
   });
 
+  test("keeps a clear loading state while record detail loads", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordMock.mockReturnValue(new Promise(() => {}));
+
+    renderRuntimeRecordDetailPage();
+
+    expect(await screen.findByText("Loading runtime record...")).toBeInTheDocument();
+  });
+
   test("edits runtime fields and refreshes detail state", async () => {
     fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
     fetchRuntimeRecordMock.mockResolvedValue({
@@ -159,6 +168,7 @@ describe("RuntimeRecordDetailPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit fields" }));
     expect(screen.getByLabelText(/Destination/)).toHaveValue("Buenos Aires");
     expect(screen.getByLabelText(/Phase/)).toHaveValue("planning");
+    expect(screen.getByText("Choose one of the configured template options.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Destination/), { target: { value: "Mendoza" } });
     fireEvent.change(screen.getByLabelText(/Phase/), { target: { value: "booked" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
