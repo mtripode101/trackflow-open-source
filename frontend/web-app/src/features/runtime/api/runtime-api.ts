@@ -1,10 +1,13 @@
 import { apiFetch, readJson } from "../../../shared/api/http-client";
 import type {
+  AddRuntimeNoteInput,
   CreateRuntimeRecordInput,
   ChangeRuntimeRecordStatusInput,
   RuntimeRecord,
   RuntimeRecordDetail,
   RuntimeRecordList,
+  RuntimeTimeline,
+  RuntimeTimelineItem,
 } from "../types/runtime";
 
 export async function createRuntimeRecord(input: CreateRuntimeRecordInput): Promise<RuntimeRecord> {
@@ -51,4 +54,29 @@ export async function changeRuntimeRecordStatus(
   );
 
   return readJson<RuntimeRecordDetail>(response, "Could not change the runtime record status.");
+}
+
+export async function fetchRuntimeTimeline(
+  templateId: string,
+  publicId: string,
+): Promise<RuntimeTimeline> {
+  const response = await apiFetch(`/api/v1/runtime/templates/${templateId}/records/${publicId}/timeline`);
+  return readJson<RuntimeTimeline>(response, "Could not load the runtime timeline.");
+}
+
+export async function addRuntimeNote(input: AddRuntimeNoteInput): Promise<RuntimeTimelineItem> {
+  const response = await apiFetch(
+    `/api/v1/runtime/templates/${input.templateId}/records/${input.publicId}/notes`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        note: input.note,
+      }),
+    },
+  );
+
+  return readJson<RuntimeTimelineItem>(response, "Could not add the runtime note.");
 }

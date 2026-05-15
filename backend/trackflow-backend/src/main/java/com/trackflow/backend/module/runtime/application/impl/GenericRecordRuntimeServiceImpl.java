@@ -2,10 +2,14 @@ package com.trackflow.backend.module.runtime.application.impl;
 
 import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
+import com.trackflow.backend.event.log.infrastructure.persistence.DomainEventEntity;
+import com.trackflow.backend.event.log.infrastructure.persistence.DomainEventRepository;
 import com.trackflow.backend.module.runtime.api.ChangeGenericRuntimeRecordStatusRequest;
+import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeNoteRequest;
 import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeRecordRequest;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
+import com.trackflow.backend.module.runtime.api.GenericRuntimeTimelineItemResponse;
 import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeService;
 import com.trackflow.backend.module.runtime.application.RuntimeApiException;
 import com.trackflow.backend.module.runtime.application.RuntimeFieldError;
@@ -13,6 +17,8 @@ import com.trackflow.backend.module.runtime.application.TemplateDefinitionValida
 import com.trackflow.backend.module.runtime.application.TemplateLifecycleStatus;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogRepository;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.NoteEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.NoteRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordFieldValueEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordFieldValueRepository;
@@ -47,6 +53,7 @@ import org.springframework.stereotype.Service;
 public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeService {
 
     private static final String SOURCE_SERVICE = "trackflow-backend";
+    private static final int NOTE_MAX_LENGTH = 2000;
 
     private final TemplateDefinitionRepository templateDefinitionRepository;
     private final TemplateFieldRepository templateFieldRepository;
@@ -57,6 +64,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
     private final RecordFieldValueRepository recordFieldValueRepository;
     private final RecordStatusRepository recordStatusRepository;
     private final AuditLogRepository auditLogRepository;
+    private final NoteRepository noteRepository;
+    private final DomainEventRepository domainEventRepository;
     private final EventPublisher eventPublisher;
 
     public GenericRecordRuntimeServiceImpl(
@@ -69,6 +78,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
             RecordFieldValueRepository recordFieldValueRepository,
             RecordStatusRepository recordStatusRepository,
             AuditLogRepository auditLogRepository,
+            NoteRepository noteRepository,
+            DomainEventRepository domainEventRepository,
             EventPublisher eventPublisher
     ) {
         this.templateDefinitionRepository = templateDefinitionRepository;
@@ -80,6 +91,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         this.recordFieldValueRepository = recordFieldValueRepository;
         this.recordStatusRepository = recordStatusRepository;
         this.auditLogRepository = auditLogRepository;
+        this.noteRepository = noteRepository;
+        this.domainEventRepository = domainEventRepository;
         this.eventPublisher = eventPublisher;
     }
 
@@ -452,6 +465,95 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         );
     }
 
+    @Override
+    public List<GenericRuntimeTimelineItemResponse> getTimeline(
+            String templateId,
+            String publicId,
+            String workspaceId,
+            String moduleInstanceId
+    ) {
+        TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplate(templateId);
+        String resolvedWorkspaceId = requireNonBlank(workspaceId, "workspaceId is required.");
+        String resolvedModuleInstanceId = requireNonBlank(moduleInstanceId, "moduleInstanceId is required.");
+        RecordEntity record = loadRuntimeRecord(templateDefinition, publicId, resolvedWorkspaceId, resolvedModuleInstanceId);
+
+        List<GenericRuntimeTimelineItemResponse> items = new java.util.ArrayList<>();
+        for (DomainEventEntity event : domainEventRepository.findByRecordIdOrderByOccurredAtDesc(record.getId())) {
+            if ("runtime.record_created".equals(event.getEventType()) || "runtime.status_changed".equals(event.getEventType())) {
+                items.add(toTimelineItem(event));
+            }
+        }
+        for (NoteEntity note : noteRepository.findByRecordIdOrderByCreatedAtDesc(record.getId())) {
+            items.add(toTimelineItem(note));
+        }
+
+        items.sort(java.util.Comparator.comparing(GenericRuntimeTimelineItemResponse::createdAt));
+        return items;
+    }
+
+    @Override
+    @Transactional
+    public GenericRuntimeTimelineItemResponse addNote(
+            String templateId,
+            String publicId,
+            CreateGenericRuntimeNoteRequest request
+    ) {
+        TemplateDefinitionEntity templateDefinition = loadActiveRuntimeTemplate(templateId);
+        String workspaceId = requireNonBlank(request == null ? null : request.workspaceId(), "workspaceId is required.");
+        String moduleInstanceId = requireNonBlank(
+                request == null ? null : request.moduleInstanceId(),
+                "moduleInstanceId is required."
+        );
+        String actorId = requireNonBlank(request == null ? null : request.actorId(), "actorId is required.");
+        String noteText = normalizeNote(request == null ? null : request.note());
+        RecordEntity record = loadRuntimeRecord(templateDefinition, publicId, workspaceId, moduleInstanceId);
+
+        OffsetDateTime now = OffsetDateTime.now();
+        String noteId = UUID.randomUUID().toString();
+        String correlationId = "corr-" + noteId;
+        NoteEntity note = new NoteEntity(noteId, workspaceId, moduleInstanceId, record.getId(), noteText, actorId, now);
+        noteRepository.save(note);
+
+        record.touch(now);
+        recordRepository.save(record);
+
+        auditLogRepository.save(new AuditLogEntity(
+                UUID.randomUUID().toString(),
+                workspaceId,
+                moduleInstanceId,
+                record.getId(),
+                "runtime.note_added",
+                actorId,
+                correlationId,
+                "Runtime note added.",
+                now
+        ));
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("publicId", record.getPublicId());
+        payload.put("templateVersion", templateDefinition.getTemplateVersion());
+        payload.put("notePreview", buildPreview(noteText));
+
+        eventPublisher.publish(new DomainEventPayload(
+                UUID.randomUUID().toString(),
+                "runtime.note_added",
+                1,
+                now,
+                SOURCE_SERVICE,
+                workspaceId,
+                moduleInstanceId,
+                record.getId(),
+                templateDefinition.getRecordType(),
+                correlationId,
+                "cmd-note-" + noteId,
+                templateDefinition.getTemplateId(),
+                actorId,
+                payload
+        ));
+
+        return toTimelineItem(note);
+    }
+
     private TemplateDefinitionEntity loadActiveRuntimeTemplate(String templateId) {
         if (templateId == null || templateId.isBlank()) {
             throw badRequest("runtime_request_invalid", "templateId is required.", "templateId", "templateId is required.");
@@ -515,6 +617,32 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         return templateStatuses.stream()
                 .map(TemplateStatusEntity::getStatusValue)
                 .anyMatch(status -> status.equals(targetStatus));
+    }
+
+    private RecordEntity loadRuntimeRecord(
+            TemplateDefinitionEntity templateDefinition,
+            String publicId,
+            String workspaceId,
+            String moduleInstanceId
+    ) {
+        if (publicId == null || publicId.isBlank()) {
+            throw badRequest("runtime_request_invalid", "publicId is required.", "publicId", "publicId is required.");
+        }
+
+        RecordEntity record = recordRepository
+                .findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                        workspaceId,
+                        moduleInstanceId,
+                        publicId.trim()
+                )
+                .orElseThrow(() -> new RuntimeApiException(
+                        HttpStatus.NOT_FOUND,
+                        "runtime_record_not_found",
+                        "Runtime record not found."
+                ));
+
+        validateRecordBelongsToTemplate(record, templateDefinition);
+        return record;
     }
 
     private void validateRecordBelongsToTemplate(
@@ -715,6 +843,80 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 message,
                 List.of(new RuntimeFieldError(field, fieldMessage))
         );
+    }
+
+    private String normalizeNote(String note) {
+        if (note == null || note.isBlank()) {
+            throw badRequest("runtime_note_required", "Runtime note is required.", "note", "Note is required.");
+        }
+
+        String normalized = note.trim();
+        if (normalized.length() > NOTE_MAX_LENGTH) {
+            throw badRequest(
+                    "runtime_note_too_long",
+                    "Runtime note is too long.",
+                    "note",
+                    "Note must be 2000 characters or fewer."
+            );
+        }
+
+        return normalized;
+    }
+
+    private GenericRuntimeTimelineItemResponse toTimelineItem(DomainEventEntity event) {
+        Map<String, Object> payload = event.getPayload() == null ? Map.of() : event.getPayload();
+        String type = switch (event.getEventType()) {
+            case "runtime.record_created" -> "runtime_record_created";
+            case "runtime.status_changed" -> "runtime_status_changed";
+            default -> event.getEventType();
+        };
+
+        return new GenericRuntimeTimelineItemResponse(
+                type,
+                event.getOccurredAt(),
+                event.getActorId(),
+                buildTimelineMessage(type, payload),
+                buildTimelineMetadata(type, payload)
+        );
+    }
+
+    private GenericRuntimeTimelineItemResponse toTimelineItem(NoteEntity note) {
+        return new GenericRuntimeTimelineItemResponse(
+                "runtime_note_added",
+                note.getCreatedAt(),
+                note.getActorId(),
+                "Added note: " + note.getText(),
+                Map.of("note", note.getText())
+        );
+    }
+
+    private String buildTimelineMessage(String type, Map<String, Object> payload) {
+        return switch (type) {
+            case "runtime_record_created" -> "Created runtime record";
+            case "runtime_status_changed" -> "Changed status: "
+                    + payload.getOrDefault("previousStatus", "unknown")
+                    + " -> "
+                    + payload.getOrDefault("newStatus", "unknown");
+            default -> "Runtime activity recorded";
+        };
+    }
+
+    private Map<String, Object> buildTimelineMetadata(String type, Map<String, Object> payload) {
+        if ("runtime_status_changed".equals(type)) {
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("previousStatus", payload.get("previousStatus"));
+            metadata.put("newStatus", payload.get("newStatus"));
+            return metadata;
+        }
+
+        return Map.of();
+    }
+
+    private String buildPreview(String text) {
+        if (text.length() <= 80) {
+            return text;
+        }
+        return text.substring(0, 77) + "...";
     }
 
     private String buildTitle(TemplateDefinitionEntity templateDefinition, Map<String, String> fieldValues) {

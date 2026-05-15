@@ -169,6 +169,28 @@ class AuthControllerSecurityTest {
     }
 
     @Test
+    void protectedRuntimeTimelineEndpointRejectsUnauthenticatedRequest() throws Exception {
+        mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records/REC-123/timeline"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(runtimeTemplateBffService);
+    }
+
+    @Test
+    void protectedRuntimeNoteEndpointRejectsUnauthenticatedRequest() throws Exception {
+        mockMvc.perform(post("/api/v1/runtime/templates/travel-planner/records/REC-123/notes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "note": "Flight booked for June."
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(runtimeTemplateBffService);
+    }
+
+    @Test
     void templateAdminPreflightRequestIsAllowedForDraftUpdate() throws Exception {
         mockMvc.perform(options("/api/v1/template-admin/templates/travel-planner/draft")
                         .header("Origin", "http://localhost:5173")

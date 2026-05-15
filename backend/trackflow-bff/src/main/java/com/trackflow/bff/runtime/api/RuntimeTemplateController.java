@@ -61,4 +61,24 @@ public class RuntimeTemplateController {
     ) {
         return runtimeTemplateBffService.changeStatus(templateId, publicId, request);
     }
+
+    @GetMapping("/{templateId}/records/{publicId}/timeline")
+    @Operation(summary = "Get one runtime record timeline")
+    public RuntimeTimelineResponse getTimeline(
+            @PathVariable String templateId,
+            @PathVariable String publicId
+    ) {
+        return runtimeTemplateBffService.getTimeline(templateId, publicId);
+    }
+
+    @PostMapping("/{templateId}/records/{publicId}/notes")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Add one runtime record note")
+    public RuntimeTimelineItemResponse addNote(
+            @PathVariable String templateId,
+            @PathVariable String publicId,
+            @RequestBody CreateRuntimeNoteRequest request
+    ) {
+        return runtimeTemplateBffService.addNote(templateId, publicId, request);
+    }
 }

@@ -66,4 +66,28 @@ public class RuntimeTemplateController {
     ) {
         return genericRecordRuntimeService.changeStatus(templateId, publicId, request);
     }
+
+    @GetMapping("/{templateId}/records/{publicId}/timeline")
+    @Operation(summary = "Get one runtime record timeline")
+    public GenericRuntimeTimelineResponse getTimeline(
+            @PathVariable String templateId,
+            @PathVariable String publicId,
+            @RequestParam String workspaceId,
+            @RequestParam String moduleInstanceId
+    ) {
+        return new GenericRuntimeTimelineResponse(
+                genericRecordRuntimeService.getTimeline(templateId, publicId, workspaceId, moduleInstanceId)
+        );
+    }
+
+    @PostMapping("/{templateId}/records/{publicId}/notes")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Add one runtime record note")
+    public GenericRuntimeTimelineItemResponse addNote(
+            @PathVariable String templateId,
+            @PathVariable String publicId,
+            @RequestBody CreateGenericRuntimeNoteRequest request
+    ) {
+        return genericRecordRuntimeService.addNote(templateId, publicId, request);
+    }
 }

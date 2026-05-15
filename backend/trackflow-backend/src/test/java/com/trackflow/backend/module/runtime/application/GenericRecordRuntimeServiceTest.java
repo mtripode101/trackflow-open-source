@@ -9,13 +9,19 @@ import static org.mockito.Mockito.when;
 
 import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
+import com.trackflow.backend.event.log.infrastructure.persistence.DomainEventEntity;
+import com.trackflow.backend.event.log.infrastructure.persistence.DomainEventRepository;
 import com.trackflow.backend.module.runtime.api.ChangeGenericRuntimeRecordStatusRequest;
+import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeNoteRequest;
 import com.trackflow.backend.module.runtime.api.CreateGenericRuntimeRecordRequest;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordResponse;
 import com.trackflow.backend.module.runtime.api.GenericRuntimeRecordSummaryResponse;
+import com.trackflow.backend.module.runtime.api.GenericRuntimeTimelineItemResponse;
 import com.trackflow.backend.module.runtime.application.impl.GenericRecordRuntimeServiceImpl;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogRepository;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.NoteEntity;
+import com.trackflow.backend.module.runtime.infrastructure.persistence.NoteRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordFieldValueEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordFieldValueRepository;
@@ -75,6 +81,12 @@ class GenericRecordRuntimeServiceTest {
     private AuditLogRepository auditLogRepository;
 
     @Mock
+    private NoteRepository noteRepository;
+
+    @Mock
+    private DomainEventRepository domainEventRepository;
+
+    @Mock
     private EventPublisher eventPublisher;
 
     @Captor
@@ -106,6 +118,8 @@ class GenericRecordRuntimeServiceTest {
                 recordFieldValueRepository,
                 recordStatusRepository,
                 auditLogRepository,
+                noteRepository,
+                domainEventRepository,
                 eventPublisher
         );
     }
@@ -711,8 +725,147 @@ class GenericRecordRuntimeServiceTest {
         verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
     }
 
+    @Test
+    void runtimeTimelineReturnsCreatedStatusAndNoteItemsOldestFirst() {
+        stubActiveTemplateDefinition();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "REC-200"
+        )).thenReturn(Optional.of(existingRuntimeRecord("record-new", "travel-planner", "travel-plan", "REC-200")));
+        when(domainEventRepository.findByRecordIdOrderByOccurredAtDesc("record-new")).thenReturn(List.of(
+                runtimeStatusChangedEvent(),
+                runtimeRecordCreatedEvent()
+        ));
+        when(noteRepository.findByRecordIdOrderByCreatedAtDesc("record-new")).thenReturn(List.of(
+                new NoteEntity(
+                        "note-1",
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        "record-new",
+                        "Flight booked for June.",
+                        AUTH_ACTOR_ID,
+                        OffsetDateTime.parse("2026-05-13T11:20:00Z")
+                )
+        ));
+
+        List<GenericRuntimeTimelineItemResponse> response = genericRecordRuntimeService.getTimeline(
+                "travel-planner",
+                "REC-200",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID
+        );
+
+        assertThat(response)
+                .extracting(GenericRuntimeTimelineItemResponse::type)
+                .containsExactly("runtime_record_created", "runtime_status_changed", "runtime_note_added");
+        assertThat(response.get(1).message()).isEqualTo("Changed status: planned -> booked");
+        assertThat(response.get(1).metadata())
+                .containsEntry("previousStatus", "planned")
+                .containsEntry("newStatus", "booked");
+        assertThat(response.get(2).message()).contains("Flight booked for June.");
+    }
+
+    @Test
+    void runtimeNoteCreationPersistsNoteAuditAndEvent() {
+        stubActiveTemplateDefinition();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "REC-200"
+        )).thenReturn(Optional.of(existingRuntimeRecord("record-new", "travel-planner", "travel-plan", "REC-200")));
+
+        GenericRuntimeTimelineItemResponse response = genericRecordRuntimeService.addNote(
+                "travel-planner",
+                "REC-200",
+                new CreateGenericRuntimeNoteRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        "  Flight booked for June.  "
+                )
+        );
+
+        verify(noteRepository).save(org.mockito.ArgumentMatchers.any(NoteEntity.class));
+        verify(recordRepository).save(recordCaptor.capture());
+        verify(auditLogRepository).save(auditCaptor.capture());
+        verify(eventPublisher).publish(eventCaptor.capture());
+
+        assertThat(response.type()).isEqualTo("runtime_note_added");
+        assertThat(response.actor()).isEqualTo(AUTH_ACTOR_ID);
+        assertThat(response.message()).contains("Flight booked for June.");
+        assertThat(recordCaptor.getValue().getUpdatedAt()).isAfter(recordCaptor.getValue().getCreatedAt());
+        assertThat(auditCaptor.getValue().getAction()).isEqualTo("runtime.note_added");
+        assertThat(eventCaptor.getValue().eventType()).isEqualTo("runtime.note_added");
+        assertThat(eventCaptor.getValue().payload()).containsEntry("publicId", "REC-200");
+    }
+
+    @Test
+    void emptyRuntimeNoteIsRejectedWithStructuredError() {
+        stubActiveTemplateDefinition();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.addNote(
+                "travel-planner",
+                "REC-200",
+                new CreateGenericRuntimeNoteRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        " "
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_note_required"));
+
+        verify(noteRepository, never()).save(any(NoteEntity.class));
+    }
+
+    @Test
+    void oversizedRuntimeNoteIsRejectedWithStructuredError() {
+        stubActiveTemplateDefinition();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.addNote(
+                "travel-planner",
+                "REC-200",
+                new CreateGenericRuntimeNoteRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        "a".repeat(2001)
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_note_too_long"));
+
+        verify(noteRepository, never()).save(any(NoteEntity.class));
+    }
+
+    @Test
+    void runtimeTimelineRejectsMissingRecord() {
+        stubActiveTemplateDefinition();
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "REC-404"
+        )).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.getTimeline(
+                "travel-planner",
+                "REC-404",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_record_not_found"));
+    }
+
     private void stubActiveTemplate() {
         stubActiveTemplate(false);
+    }
+
+    private void stubActiveTemplateDefinition() {
+        when(templateDefinitionRepository.findFirstByTemplateIdOrderByTemplateVersionDesc("travel-planner"))
+                .thenReturn(Optional.of(templateDefinition("travel-planner", "active", true)));
     }
 
     private void stubActiveTemplate(boolean requiredCategory) {
@@ -781,6 +934,48 @@ class GenericRecordRuntimeServiceTest {
                 OffsetDateTime.parse("2026-05-13T11:00:00Z"),
                 OffsetDateTime.parse("2026-05-13T11:00:00Z"),
                 null
+        );
+    }
+
+    private DomainEventEntity runtimeRecordCreatedEvent() {
+        return new DomainEventEntity(
+                "event-created",
+                "runtime.record_created",
+                1,
+                OffsetDateTime.parse("2026-05-13T11:00:00Z"),
+                "trackflow-backend",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "record-new",
+                "travel-plan",
+                "corr-created",
+                "cmd-created",
+                "travel-planner",
+                AUTH_ACTOR_ID,
+                Map.of("publicId", "REC-200")
+        );
+    }
+
+    private DomainEventEntity runtimeStatusChangedEvent() {
+        return new DomainEventEntity(
+                "event-status",
+                "runtime.status_changed",
+                1,
+                OffsetDateTime.parse("2026-05-13T11:10:00Z"),
+                "trackflow-backend",
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "record-new",
+                "travel-plan",
+                "corr-status",
+                "cmd-status",
+                "travel-planner",
+                AUTH_ACTOR_ID,
+                Map.of(
+                        "publicId", "REC-200",
+                        "previousStatus", "planned",
+                        "newStatus", "booked"
+                )
         );
     }
 }

@@ -11,6 +11,7 @@ import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeServ
 import com.trackflow.backend.module.runtime.application.RuntimeApiException;
 import com.trackflow.backend.module.runtime.application.RuntimeFieldError;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -203,6 +204,80 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.code").value("runtime_record_not_found"))
                 .andExpect(jsonPath("$.message").value("Runtime record not found."))
                 .andExpect(jsonPath("$.fieldErrors").isArray());
+    }
+
+    @Test
+    void getRuntimeTimelineReturnsPublicSafeItems() throws Exception {
+        given(genericRecordRuntimeService.getTimeline(
+                "travel-planner",
+                "REC-002",
+                "workspace-123",
+                "module-456"
+        )).willReturn(List.of(
+                new GenericRuntimeTimelineItemResponse(
+                        "runtime_record_created",
+                        OffsetDateTime.parse("2026-05-13T14:00:00Z"),
+                        "user-789",
+                        "Created runtime record",
+                        Map.of()
+                ),
+                new GenericRuntimeTimelineItemResponse(
+                        "runtime_status_changed",
+                        OffsetDateTime.parse("2026-05-13T14:05:00Z"),
+                        "user-789",
+                        "Changed status: planned -> booked",
+                        Map.of("previousStatus", "planned", "newStatus", "booked")
+                )
+        ));
+
+        mockMvc.perform(get("/api/v1/internal/runtime/templates/travel-planner/records/REC-002/timeline")
+                        .queryParam("workspaceId", "workspace-123")
+                        .queryParam("moduleInstanceId", "module-456"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].type").value("runtime_record_created"))
+                .andExpect(jsonPath("$.items[1].type").value("runtime_status_changed"))
+                .andExpect(jsonPath("$.items[1].metadata.previousStatus").value("planned"))
+                .andExpect(jsonPath("$.items[0].id").doesNotExist());
+
+        verify(genericRecordRuntimeService)
+                .getTimeline("travel-planner", "REC-002", "workspace-123", "module-456");
+    }
+
+    @Test
+    void addRuntimeNoteReturnsTimelineItem() throws Exception {
+        given(genericRecordRuntimeService.addNote(
+                org.mockito.ArgumentMatchers.eq("travel-planner"),
+                org.mockito.ArgumentMatchers.eq("REC-002"),
+                org.mockito.ArgumentMatchers.any()
+        )).willReturn(new GenericRuntimeTimelineItemResponse(
+                "runtime_note_added",
+                OffsetDateTime.parse("2026-05-13T14:10:00Z"),
+                "user-789",
+                "Added note: Flight booked for June.",
+                Map.of("note", "Flight booked for June.")
+        ));
+
+        mockMvc.perform(post("/api/v1/internal/runtime/templates/travel-planner/records/REC-002/notes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "workspaceId": "workspace-123",
+                                  "moduleInstanceId": "module-456",
+                                  "actorId": "user-789",
+                                  "note": "Flight booked for June."
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.type").value("runtime_note_added"))
+                .andExpect(jsonPath("$.message").value("Added note: Flight booked for June."))
+                .andExpect(jsonPath("$.id").doesNotExist());
+
+        verify(genericRecordRuntimeService)
+                .addNote(
+                        org.mockito.ArgumentMatchers.eq("travel-planner"),
+                        org.mockito.ArgumentMatchers.eq("REC-002"),
+                        org.mockito.ArgumentMatchers.any()
+                );
     }
 
 }

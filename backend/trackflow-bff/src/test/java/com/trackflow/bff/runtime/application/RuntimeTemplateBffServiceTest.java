@@ -16,9 +16,12 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContext;
 import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContextResolver;
 import com.trackflow.bff.runtime.api.ChangeRuntimeRecordStatusRequest;
+import com.trackflow.bff.runtime.api.CreateRuntimeNoteRequest;
 import com.trackflow.bff.runtime.api.CreateRuntimeRecordRequest;
 import com.trackflow.bff.runtime.api.RuntimeRecordListResponse;
 import com.trackflow.bff.runtime.api.RuntimeRecordResponse;
+import com.trackflow.bff.runtime.api.RuntimeTimelineItemResponse;
+import com.trackflow.bff.runtime.api.RuntimeTimelineResponse;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -386,6 +389,113 @@ class RuntimeTemplateBffServiceTest {
                     assertThat(exception.fieldErrors()).singleElement().satisfies(fieldError -> {
                         assertThat(fieldError.field()).isEqualTo("status");
                         assertThat(fieldError.message()).isEqualTo("Status is not allowed for this template.");
+                    });
+                });
+
+        server.verify();
+    }
+
+    @Test
+    void getTimelineProxiesBackendRuntimeTimeline() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-200/timeline?workspaceId=workspace-123&moduleInstanceId=module-456"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {
+                          "items": [
+                            {
+                              "type": "runtime_record_created",
+                              "createdAt": "2026-05-13T10:15:30Z",
+                              "actor": "user-001",
+                              "message": "Created runtime record",
+                              "metadata": {}
+                            },
+                            {
+                              "type": "runtime_status_changed",
+                              "createdAt": "2026-05-13T10:20:30Z",
+                              "actor": "user-001",
+                              "message": "Changed status: planned -> booked",
+                              "metadata": {
+                                "previousStatus": "planned",
+                                "newStatus": "booked"
+                              }
+                            }
+                          ]
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        RuntimeTimelineResponse response = runtimeTemplateBffService.getTimeline("travel-planner", "REC-200");
+
+        assertThat(response.items()).hasSize(2);
+        assertThat(response.items().get(1).type()).isEqualTo("runtime_status_changed");
+        assertThat(response.items().get(1).metadata()).containsEntry("newStatus", "booked");
+        verify(runtimeContextResolver).resolve("travel-planner");
+        server.verify();
+    }
+
+    @Test
+    void addNoteProxiesBackendRuntimeNoteCreation() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-200/notes"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                        {
+                          "workspaceId": "workspace-123",
+                          "moduleInstanceId": "module-456",
+                          "actorId": "user-001",
+                          "note": "Flight booked for June."
+                        }
+                        """))
+                .andRespond(withSuccess("""
+                        {
+                          "type": "runtime_note_added",
+                          "createdAt": "2026-05-13T10:25:30Z",
+                          "actor": "user-001",
+                          "message": "Added note: Flight booked for June.",
+                          "metadata": {
+                            "note": "Flight booked for June."
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        RuntimeTimelineItemResponse response = runtimeTemplateBffService.addNote(
+                "travel-planner",
+                "REC-200",
+                new CreateRuntimeNoteRequest("Flight booked for June.")
+        );
+
+        assertThat(response.type()).isEqualTo("runtime_note_added");
+        assertThat(response.message()).contains("Flight booked for June.");
+        verify(runtimeContextResolver).resolve("travel-planner");
+        server.verify();
+    }
+
+    @Test
+    void addNotePreservesStructuredRuntimeErrors() {
+        server.expect(requestTo("http://localhost:8096/api/v1/internal/runtime/templates/travel-planner/records/REC-200/notes"))
+                .andRespond(withBadRequest()
+                        .body("""
+                                {
+                                  "code": "runtime_note_required",
+                                  "message": "Runtime note is required.",
+                                  "fieldErrors": [
+                                    {"field": "note", "message": "Note is required."}
+                                  ]
+                                }
+                                """)
+                        .contentType(MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> runtimeTemplateBffService.addNote(
+                "travel-planner",
+                "REC-200",
+                new CreateRuntimeNoteRequest(" ")
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> {
+                    RuntimeApiException exception = (RuntimeApiException) error;
+                    assertThat(exception.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.code()).isEqualTo("runtime_note_required");
+                    assertThat(exception.fieldErrors()).singleElement().satisfies(fieldError -> {
+                        assertThat(fieldError.field()).isEqualTo("note");
+                        assertThat(fieldError.message()).isEqualTo("Note is required.");
                     });
                 });
 

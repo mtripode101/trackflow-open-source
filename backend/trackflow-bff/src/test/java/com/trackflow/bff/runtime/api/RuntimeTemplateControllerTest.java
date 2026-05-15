@@ -160,4 +160,58 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.recordId").doesNotExist());
     }
 
+    @Test
+    void getTimelineReturnsPublicSafeRuntimeItems() throws Exception {
+        given(runtimeTemplateBffService.getTimeline("travel-planner", "REC-123"))
+                .willReturn(new RuntimeTimelineResponse(List.of(
+                        new RuntimeTimelineItemResponse(
+                                "runtime_record_created",
+                                OffsetDateTime.parse("2026-05-13T10:15:30Z"),
+                                "user-001",
+                                "Created runtime record",
+                                Map.of()
+                        ),
+                        new RuntimeTimelineItemResponse(
+                                "runtime_note_added",
+                                OffsetDateTime.parse("2026-05-13T10:25:30Z"),
+                                "user-001",
+                                "Added note: Flight booked for June.",
+                                Map.of("note", "Flight booked for June.")
+                        )
+                )));
+
+        mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records/REC-123/timeline"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].type").value("runtime_record_created"))
+                .andExpect(jsonPath("$.items[1].type").value("runtime_note_added"))
+                .andExpect(jsonPath("$.items[0].id").doesNotExist());
+    }
+
+    @Test
+    void addNoteReturnsRuntimeTimelineItem() throws Exception {
+        given(runtimeTemplateBffService.addNote(
+                org.mockito.ArgumentMatchers.eq("travel-planner"),
+                org.mockito.ArgumentMatchers.eq("REC-123"),
+                org.mockito.ArgumentMatchers.any()
+        )).willReturn(new RuntimeTimelineItemResponse(
+                "runtime_note_added",
+                OffsetDateTime.parse("2026-05-13T10:25:30Z"),
+                "user-001",
+                "Added note: Flight booked for June.",
+                Map.of("note", "Flight booked for June.")
+        ));
+
+        mockMvc.perform(post("/api/v1/runtime/templates/travel-planner/records/REC-123/notes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "note": "Flight booked for June."
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.type").value("runtime_note_added"))
+                .andExpect(jsonPath("$.message").value("Added note: Flight booked for June."))
+                .andExpect(jsonPath("$.id").doesNotExist());
+    }
+
 }

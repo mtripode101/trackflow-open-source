@@ -3,7 +3,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fetchTemplateDetail } from "../../templates/api/templates-api";
-import { changeRuntimeRecordStatus, fetchRuntimeRecord } from "../api/runtime-api";
+import {
+  addRuntimeNote,
+  changeRuntimeRecordStatus,
+  fetchRuntimeRecord,
+  fetchRuntimeTimeline,
+} from "../api/runtime-api";
 import { RuntimeRecordDetailPage } from "./RuntimeRecordDetailPage";
 
 vi.mock("../../templates/api/templates-api", () => ({
@@ -11,13 +16,17 @@ vi.mock("../../templates/api/templates-api", () => ({
 }));
 
 vi.mock("../api/runtime-api", () => ({
+  addRuntimeNote: vi.fn(),
   changeRuntimeRecordStatus: vi.fn(),
   fetchRuntimeRecord: vi.fn(),
+  fetchRuntimeTimeline: vi.fn(),
 }));
 
 const fetchTemplateDetailMock = vi.mocked(fetchTemplateDetail);
+const addRuntimeNoteMock = vi.mocked(addRuntimeNote);
 const changeRuntimeRecordStatusMock = vi.mocked(changeRuntimeRecordStatus);
 const fetchRuntimeRecordMock = vi.mocked(fetchRuntimeRecord);
+const fetchRuntimeTimelineMock = vi.mocked(fetchRuntimeTimeline);
 
 function renderRuntimeRecordDetailPage(
   initialEntry = "/app/runtime/templates/travel-planner/records/REC-200",
@@ -47,8 +56,10 @@ function renderRuntimeRecordDetailPage(
 describe("RuntimeRecordDetailPage", () => {
   beforeEach(() => {
     fetchTemplateDetailMock.mockReset();
+    addRuntimeNoteMock.mockReset();
     changeRuntimeRecordStatusMock.mockReset();
     fetchRuntimeRecordMock.mockReset();
+    fetchRuntimeTimelineMock.mockReset();
   });
 
   afterEach(() => {
@@ -71,6 +82,7 @@ describe("RuntimeRecordDetailPage", () => {
         phase: "planning",
       },
     });
+    fetchRuntimeTimelineMock.mockResolvedValue(runtimeTimeline());
 
     renderRuntimeRecordDetailPage();
 
@@ -90,6 +102,9 @@ describe("RuntimeRecordDetailPage", () => {
       "href",
       "/app/runtime/templates/travel-planner/create",
     );
+    expect(await screen.findByText("Record created")).toBeInTheDocument();
+    expect(screen.getByText("Status changed")).toBeInTheDocument();
+    expect(screen.getByText("Note added")).toBeInTheDocument();
   });
 
   test("renders unavailable state when record is missing", async () => {
@@ -128,6 +143,7 @@ describe("RuntimeRecordDetailPage", () => {
         phase: "planning",
       },
     });
+    fetchRuntimeTimelineMock.mockResolvedValue(runtimeTimeline());
 
     renderRuntimeRecordDetailPage();
 
@@ -157,6 +173,7 @@ describe("RuntimeRecordDetailPage", () => {
         destination: "Buenos Aires",
       },
     });
+    fetchRuntimeTimelineMock.mockResolvedValue(runtimeTimeline());
     changeRuntimeRecordStatusMock.mockRejectedValue(
       new Error("Runtime status is not defined by this template."),
     );
@@ -168,6 +185,74 @@ describe("RuntimeRecordDetailPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update status" }));
 
     expect(await screen.findByText("Runtime status is not defined by this template.")).toBeInTheDocument();
+  });
+
+  test("adds a runtime note and renders success feedback", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-200",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T11:00:00Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+      },
+    });
+    fetchRuntimeTimelineMock.mockResolvedValue(runtimeTimeline());
+    addRuntimeNoteMock.mockResolvedValue({
+      type: "runtime_note_added",
+      createdAt: "2026-05-13T11:20:00Z",
+      actor: "user-001",
+      message: "Added note: Flight booked for June.",
+      metadata: {
+        note: "Flight booked for June.",
+      },
+    });
+
+    renderRuntimeRecordDetailPage();
+
+    await waitFor(() => expect(screen.getByLabelText("Add note")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Add note"), {
+      target: { value: "Flight booked for June." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+
+    await waitFor(() => expect(addRuntimeNoteMock).toHaveBeenCalled());
+    expect(addRuntimeNoteMock.mock.calls[0][0]).toEqual({
+      templateId: "travel-planner",
+      publicId: "REC-200",
+      note: "Flight booked for June.",
+    });
+    expect(await screen.findByText("Note added.")).toBeInTheDocument();
+  });
+
+  test("renders runtime note validation errors clearly", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-200",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T11:00:00Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+      },
+    });
+    fetchRuntimeTimelineMock.mockResolvedValue(runtimeTimeline());
+    addRuntimeNoteMock.mockRejectedValue(new Error("Runtime note is required."));
+
+    renderRuntimeRecordDetailPage();
+
+    await waitFor(() => expect(screen.getByLabelText("Add note")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Add note"), {
+      target: { value: "x" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+
+    expect(await screen.findByText("Runtime note is required.")).toBeInTheDocument();
   });
 });
 
@@ -195,6 +280,39 @@ function activeTemplate() {
     statuses: [
       { value: "planning", label: "Planning" },
       { value: "booked", label: "Booked" },
+    ],
+  };
+}
+
+function runtimeTimeline() {
+  return {
+    items: [
+      {
+        type: "runtime_record_created",
+        createdAt: "2026-05-13T11:00:00Z",
+        actor: "user-001",
+        message: "Created runtime record",
+        metadata: {},
+      },
+      {
+        type: "runtime_status_changed",
+        createdAt: "2026-05-13T11:05:00Z",
+        actor: "user-001",
+        message: "Changed status: planning -> booked",
+        metadata: {
+          previousStatus: "planning",
+          newStatus: "booked",
+        },
+      },
+      {
+        type: "runtime_note_added",
+        createdAt: "2026-05-13T11:10:00Z",
+        actor: "user-001",
+        message: "Added note: Flight booked for June.",
+        metadata: {
+          note: "Flight booked for June.",
+        },
+      },
     ],
   };
 }

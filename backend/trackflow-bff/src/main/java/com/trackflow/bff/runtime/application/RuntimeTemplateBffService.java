@@ -5,8 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.trackflow.bff.api.ApiFieldErrorResponse;
 import com.trackflow.bff.runtime.api.CreateRuntimeRecordRequest;
 import com.trackflow.bff.runtime.api.ChangeRuntimeRecordStatusRequest;
+import com.trackflow.bff.runtime.api.CreateRuntimeNoteRequest;
 import com.trackflow.bff.runtime.api.RuntimeRecordListResponse;
 import com.trackflow.bff.runtime.api.RuntimeRecordResponse;
+import com.trackflow.bff.runtime.api.RuntimeTimelineItemResponse;
+import com.trackflow.bff.runtime.api.RuntimeTimelineResponse;
 import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContext;
 import com.trackflow.bff.jobsearch.application.AuthenticatedRuntimeContextResolver;
 import java.util.List;
@@ -144,6 +147,61 @@ public class RuntimeTemplateBffService {
         }
     }
 
+    public RuntimeTimelineResponse getTimeline(String templateId, String publicId) {
+        try {
+            AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve(templateId);
+            ResponseEntity<BackendRuntimeTimelineResponse> response = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/api/v1/internal/runtime/templates/{templateId}/records/{publicId}/timeline")
+                            .queryParam("workspaceId", runtimeContext.workspaceId())
+                            .queryParam("moduleInstanceId", runtimeContext.moduleInstanceId())
+                            .build(templateId, publicId))
+                    .retrieve()
+                    .toEntity(BackendRuntimeTimelineResponse.class);
+
+            BackendRuntimeTimelineResponse body = response.getBody();
+            if (body == null) {
+                throw new IllegalStateException("Backend returned an empty runtime timeline response.");
+            }
+
+            List<RuntimeTimelineItemResponse> items = body.items() == null
+                    ? List.of()
+                    : body.items().stream().map(this::toTimelineItemResponse).toList();
+            return new RuntimeTimelineResponse(items);
+        } catch (HttpClientErrorException exception) {
+            throw mapRuntimeError(exception, "runtime_record_not_found", "Runtime record not found.");
+        }
+    }
+
+    public RuntimeTimelineItemResponse addNote(
+            String templateId,
+            String publicId,
+            CreateRuntimeNoteRequest request
+    ) {
+        try {
+            AuthenticatedRuntimeContext runtimeContext = runtimeContextResolver.resolve(templateId);
+            ResponseEntity<BackendRuntimeTimelineItemResponse> response = restClient.post()
+                    .uri("/api/v1/internal/runtime/templates/{templateId}/records/{publicId}/notes", templateId, publicId)
+                    .body(new BackendCreateRuntimeNoteRequest(
+                            runtimeContext.workspaceId(),
+                            runtimeContext.moduleInstanceId(),
+                            runtimeContext.actorId(),
+                            request == null ? null : request.note()
+                    ))
+                    .retrieve()
+                    .toEntity(BackendRuntimeTimelineItemResponse.class);
+
+            BackendRuntimeTimelineItemResponse body = response.getBody();
+            if (body == null) {
+                throw new IllegalStateException("Backend returned an empty runtime note response.");
+            }
+
+            return toTimelineItemResponse(body);
+        } catch (HttpClientErrorException exception) {
+            throw mapRuntimeError(exception, "runtime_record_not_found", "Runtime record not found.");
+        }
+    }
+
     private RuntimeApiException mapRuntimeError(
             HttpClientErrorException exception,
             String defaultNotFoundCode,
@@ -258,6 +316,16 @@ public class RuntimeTemplateBffService {
                 backendResponse.status(),
                 backendResponse.createdAt(),
                 backendResponse.fieldValues()
+        );
+    }
+
+    private RuntimeTimelineItemResponse toTimelineItemResponse(BackendRuntimeTimelineItemResponse backendResponse) {
+        return new RuntimeTimelineItemResponse(
+                backendResponse.type(),
+                backendResponse.createdAt(),
+                backendResponse.actor(),
+                backendResponse.message(),
+                backendResponse.metadata()
         );
     }
 }

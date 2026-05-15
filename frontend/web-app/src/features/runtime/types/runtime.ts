@@ -26,3 +26,21 @@ export type ChangeRuntimeRecordStatusInput = {
   publicId: string;
   status: string;
 };
+
+export type RuntimeTimelineItem = {
+  type: "runtime_record_created" | "runtime_status_changed" | "runtime_note_added" | string;
+  createdAt: string;
+  actor: string;
+  message: string;
+  metadata: Record<string, unknown>;
+};
+
+export type RuntimeTimeline = {
+  items: RuntimeTimelineItem[];
+};
+
+export type AddRuntimeNoteInput = {
+  templateId: string;
+  publicId: string;
+  note: string;
+};
