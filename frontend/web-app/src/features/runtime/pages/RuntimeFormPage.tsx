@@ -1,13 +1,13 @@
 import { FormEvent, useEffect, useState } from "react";
-import { useMutation, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { fetchTemplateDetail } from "../../templates/api/templates-api";
 import type { TemplateDetail, TemplateFieldPreview } from "../../templates/types/template-catalog";
 import { createRuntimeRecord } from "../api/runtime-api";
-import { runtimeQueryKeys } from "../api/query-keys";
+import { runtimeQueryFilters, runtimeQueryKeys } from "../api/query-keys";
 import { DynamicRuntimeForm } from "../components/DynamicRuntimeForm";
 import { RuntimeCreateResult } from "../components/RuntimeCreateResult";
-import type { RuntimeFieldValue } from "../types/runtime";
+import type { RuntimeFieldValue, RuntimeRecordList } from "../types/runtime";
 
 const pageWidthStyle = {
   maxWidth: 1040,
@@ -26,6 +26,7 @@ const panelStyle = {
 
 export function RuntimeFormPage() {
   const { templateId } = useParams<{ templateId: string }>();
+  const queryClient = useQueryClient();
   const [values, setValues] = useState<Record<string, RuntimeFieldValue | "">>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -38,8 +39,16 @@ export function RuntimeFormPage() {
 
   const createRecordMutation = useMutation({
     mutationFn: createRuntimeRecord,
-    onSuccess: () => {
+    onSuccess: (createdRecord) => {
       setFieldErrors({});
+      setValues(initialValuesForFields(templateQuery.data?.fields ?? []));
+      queryClient.setQueryData<RuntimeRecordList>(
+        runtimeQueryKeys.records(createdRecord.templateId),
+        (current) => upsertRuntimeRecordList(current, createdRecord),
+      );
+      queryClient.setQueryData(runtimeQueryKeys.record(createdRecord.templateId, createdRecord.publicId), createdRecord);
+      void queryClient.invalidateQueries(runtimeQueryFilters.records(createdRecord.templateId));
+      void queryClient.invalidateQueries(runtimeQueryFilters.record(createdRecord.templateId, createdRecord.publicId));
     },
     onError: () => {
       setFieldErrors({});
@@ -52,7 +61,7 @@ export function RuntimeFormPage() {
     }
 
     setValues((current) => {
-      const next: Record<string, RuntimeFieldValue | ""> = {};
+      const next = initialValuesForFields(templateQuery.data.fields);
 
       for (const field of templateQuery.data.fields) {
         next[field.key] = current[field.key] ?? "";
@@ -195,4 +204,21 @@ function unavailableTemplateMessage(templateQuery: UseQueryResult<TemplateDetail
   }
 
   return undefined;
+}
+
+
+function initialValuesForFields(fields: TemplateFieldPreview[]) {
+  return fields.reduce<Record<string, RuntimeFieldValue | "">>((next, field) => {
+    next[field.key] = "";
+    return next;
+  }, {});
+}
+
+function upsertRuntimeRecordList(
+  current: RuntimeRecordList | undefined,
+  createdRecord: RuntimeRecordList["records"][number],
+): RuntimeRecordList {
+  const records = current?.records ?? [];
+  const withoutDuplicate = records.filter((record) => record.publicId !== createdRecord.publicId);
+  return { records: [createdRecord, ...withoutDuplicate] };
 }

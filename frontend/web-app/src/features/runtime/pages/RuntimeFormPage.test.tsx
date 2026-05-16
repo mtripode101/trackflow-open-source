@@ -4,7 +4,9 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiError } from "../../../shared/api/http-client";
 import { fetchTemplateDetail } from "../../templates/api/templates-api";
+import { runtimeQueryKeys } from "../api/query-keys";
 import { createRuntimeRecord } from "../api/runtime-api";
+import type { RuntimeRecordList } from "../types/runtime";
 import { RuntimeFormPage } from "./RuntimeFormPage";
 
 vi.mock("../../templates/api/templates-api", () => ({
@@ -18,16 +20,11 @@ vi.mock("../api/runtime-api", () => ({
 const fetchTemplateDetailMock = vi.mocked(fetchTemplateDetail);
 const createRuntimeRecordMock = vi.mocked(createRuntimeRecord);
 
-function renderRuntimeFormPage(initialEntry = "/app/runtime/templates/travel-planner/create") {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-      },
-    },
-  });
-
-  return render(
+function renderRuntimeFormPage(
+  initialEntry = "/app/runtime/templates/travel-planner/create",
+  queryClient = createTestQueryClient(),
+) {
+  const result = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
@@ -36,6 +33,18 @@ function renderRuntimeFormPage(initialEntry = "/app/runtime/templates/travel-pla
       </MemoryRouter>
     </QueryClientProvider>,
   );
+
+  return { ...result, queryClient };
+}
+
+function createTestQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
 }
 
 describe("RuntimeFormPage", () => {
@@ -110,6 +119,56 @@ describe("RuntimeFormPage", () => {
       "href",
       "/app/runtime/templates/travel-planner",
     );
+  });
+
+  test("primes and invalidates runtime list/detail queries after create", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    createRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-123",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T10:15:30Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+      },
+    });
+
+    const queryClient = createTestQueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    queryClient.setQueryData<RuntimeRecordList>(runtimeQueryKeys.records("travel-planner"), {
+      records: [
+        {
+          publicId: "REC-100",
+          templateId: "travel-planner",
+          templateVersion: 1,
+          recordType: "trip",
+          status: "planning",
+          createdAt: "2026-05-12T10:15:30Z",
+          fieldValues: { destination: "Cordoba" },
+        },
+      ],
+    });
+
+    renderRuntimeFormPage("/app/runtime/templates/travel-planner/create", queryClient);
+
+    await waitFor(() => expect(screen.getByLabelText("Destination *")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Destination *"), {
+      target: { value: "Buenos Aires" },
+    });
+    fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
+
+    await waitFor(() => expect(screen.getByText("Runtime record created.")).toBeInTheDocument());
+
+    const cachedList = queryClient.getQueryData<RuntimeRecordList>(runtimeQueryKeys.records("travel-planner"));
+    expect(cachedList?.records.map((record) => record.publicId)).toEqual(["REC-123", "REC-100"]);
+    expect(queryClient.getQueryData(runtimeQueryKeys.record("travel-planner", "REC-123"))).toMatchObject({
+      publicId: "REC-123",
+      fieldValues: { destination: "Buenos Aires" },
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: runtimeQueryKeys.records("travel-planner") });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: runtimeQueryKeys.record("travel-planner", "REC-123") });
   });
 
   test("shows backend validation errors cleanly", async () => {
