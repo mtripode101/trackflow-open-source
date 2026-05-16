@@ -85,6 +85,28 @@ describe("RuntimeRecordDetailPage", () => {
     );
   });
 
+
+  test("renders blank field values with placeholders", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-201",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T11:00:00Z",
+      fieldValues: {
+        destination: "",
+      },
+    });
+
+    renderRuntimeRecordDetailPage("/app/runtime/templates/travel-planner/records/REC-201");
+
+    expect(await screen.findByText("REC-201")).toBeInTheDocument();
+    expect(screen.getByText("--")).toBeInTheDocument();
+    expect(screen.getByText("Runtime values stored for this record. Blank values are shown as --.")).toBeInTheDocument();
+  });
+
   test("renders unavailable state when record is missing", async () => {
     fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
     fetchRuntimeRecordMock.mockRejectedValue(new Error("Runtime record not found."));

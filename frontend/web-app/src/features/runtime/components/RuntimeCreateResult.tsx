@@ -16,9 +16,21 @@ type RuntimeCreateResultProps = {
 
 export function RuntimeCreateResult({ record, listPath }: RuntimeCreateResultProps) {
   return (
-    <section style={panelStyle} aria-live="polite">
-      <strong>Runtime record created.</strong>
-      <dl style={{ display: "grid", gap: "0.4rem", margin: "0.7rem 0 0" }}>
+    <section style={panelStyle} aria-live="polite" role="status">
+      <div style={{ display: "grid", gap: "0.25rem" }}>
+        <strong>Runtime record created.</strong>
+        <span style={{ lineHeight: 1.5 }}>
+          The new record is ready and the runtime list/detail cache was refreshed.
+        </span>
+      </div>
+      <dl
+        style={{
+          display: "grid",
+          gap: "0.65rem",
+          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          margin: "0.85rem 0 0",
+        }}
+      >
         <div>
           <dt style={{ fontWeight: 700 }}>Public ID</dt>
           <dd style={{ margin: 0 }}>{record.publicId}</dd>

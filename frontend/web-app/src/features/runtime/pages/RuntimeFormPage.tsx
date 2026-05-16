@@ -7,6 +7,7 @@ import { createRuntimeRecord } from "../api/runtime-api";
 import { runtimeQueryFilters, runtimeQueryKeys } from "../api/query-keys";
 import { DynamicRuntimeForm } from "../components/DynamicRuntimeForm";
 import { RuntimeCreateResult } from "../components/RuntimeCreateResult";
+import { RuntimeStatePanel } from "../components/RuntimeStatePanel";
 import type { RuntimeFieldValue, RuntimeRecordList } from "../types/runtime";
 
 const pageWidthStyle = {
@@ -72,6 +73,10 @@ export function RuntimeFormPage() {
   }, [templateQuery.data]);
 
   function handleChange(fieldKey: string, value: RuntimeFieldValue | "") {
+    if (createRecordMutation.isSuccess || createRecordMutation.isError) {
+      createRecordMutation.reset();
+    }
+
     setValues((current) => ({ ...current, [fieldKey]: value }));
     setFieldErrors((current) => {
       const next = { ...current };
@@ -112,13 +117,16 @@ export function RuntimeFormPage() {
         </Link>
       </div>
 
-      {templateQuery.isLoading ? <div style={panelStyle}>Loading runtime template...</div> : null}
+      {templateQuery.isLoading ? (
+        <RuntimeStatePanel title="Loading runtime template..." variant="loading">
+          Preparing the active template fields for runtime creation.
+        </RuntimeStatePanel>
+      ) : null}
 
       {unavailableMessage ? (
-        <div style={{ ...panelStyle, color: "#b91c1c", display: "grid", gap: "0.45rem" }}>
-          <strong>Runtime form unavailable.</strong>
-          <span>{unavailableMessage}</span>
-        </div>
+        <RuntimeStatePanel title="Runtime form unavailable." variant="error">
+          {unavailableMessage}
+        </RuntimeStatePanel>
       ) : null}
 
       {templateQuery.isSuccess && templateQuery.data.lifecycleStatus === "active" ? (
@@ -157,9 +165,9 @@ export function RuntimeFormPage() {
           />
 
           {createRecordMutation.isError && Object.keys(fieldErrors).length === 0 ? (
-            <div style={{ ...panelStyle, color: "#b91c1c" }}>
+            <RuntimeStatePanel title="Runtime record was not created." variant="error">
               {(createRecordMutation.error as Error).message}
-            </div>
+            </RuntimeStatePanel>
           ) : null}
 
           {createRecordMutation.isSuccess ? (

@@ -4,6 +4,7 @@ import { fetchTemplateDetail } from "../../templates/api/templates-api";
 import { TemplateLifecycleBadge } from "../../templates/components/TemplateLifecycleBadge";
 import { fetchRuntimeRecord } from "../api/runtime-api";
 import { runtimeQueryKeys } from "../api/query-keys";
+import { RuntimeStatePanel } from "../components/RuntimeStatePanel";
 
 const pageWidthStyle = {
   maxWidth: 1040,
@@ -18,6 +19,17 @@ const panelStyle = {
   backgroundColor: "#ffffff",
   padding: "1rem 1.1rem",
   boxShadow: "0 16px 40px -32px rgba(15, 23, 42, 0.45)",
+} as const;
+
+const statusBadgeStyle = {
+  display: "inline-flex",
+  alignItems: "center",
+  borderRadius: 999,
+  border: "1px solid #cbd5e1",
+  backgroundColor: "#f8fafc",
+  padding: "0.28rem 0.65rem",
+  fontWeight: 700,
+  color: "#334155",
 } as const;
 
 export function RuntimeRecordDetailPage() {
@@ -88,18 +100,27 @@ export function RuntimeRecordDetailPage() {
         ) : null}
       </div>
 
-      {templateQuery.isLoading ? <div style={panelStyle}>Loading runtime record...</div> : null}
+      {templateQuery.isLoading ? (
+        <RuntimeStatePanel title="Loading runtime template..." variant="loading">
+          Preparing the runtime record detail page.
+        </RuntimeStatePanel>
+      ) : null}
+
+      {templateQuery.isSuccess && recordQuery.isLoading ? (
+        <RuntimeStatePanel title="Loading runtime record..." variant="loading">
+          Fetching the latest record fields and status.
+        </RuntimeStatePanel>
+      ) : null}
 
       {unavailableMessage ? (
-        <div style={{ ...panelStyle, color: "#b91c1c", display: "grid", gap: "0.45rem" }}>
-          <strong>Runtime record unavailable.</strong>
-          <span>{unavailableMessage}</span>
-        </div>
+        <RuntimeStatePanel title="Runtime record unavailable." variant="error">
+          {unavailableMessage}
+        </RuntimeStatePanel>
       ) : null}
 
       {templateQuery.isSuccess && recordQuery.isSuccess ? (
         <div style={{ display: "grid", gap: "1.25rem" }}>
-          <header style={{ ...panelStyle, display: "grid", gap: "0.6rem" }}>
+          <header style={{ ...panelStyle, display: "grid", gap: "0.75rem" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
               <h1 style={{ margin: 0, fontSize: "1.85rem", color: "#0f172a" }}>{recordQuery.data.publicId}</h1>
               <TemplateLifecycleBadge lifecycleStatus={templateQuery.data.lifecycleStatus} />
@@ -111,7 +132,7 @@ export function RuntimeRecordDetailPage() {
               style={{
                 margin: 0,
                 display: "grid",
-                gap: "0.55rem",
+                gap: "0.75rem",
                 gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
               }}
             >
@@ -125,7 +146,9 @@ export function RuntimeRecordDetailPage() {
               </div>
               <div>
                 <dt style={{ fontWeight: 700, color: "#475569" }}>Status</dt>
-                <dd style={{ margin: 0, color: "#0f172a" }}>{recordQuery.data.status}</dd>
+                <dd style={{ margin: "0.2rem 0 0" }}>
+                  <span style={statusBadgeStyle}>{recordQuery.data.status}</span>
+                </dd>
               </div>
               <div>
                 <dt style={{ fontWeight: 700, color: "#475569" }}>Created At</dt>
@@ -138,18 +161,20 @@ export function RuntimeRecordDetailPage() {
             <div style={{ display: "grid", gap: "0.2rem", marginBottom: "0.85rem" }}>
               <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#0f172a" }}>Field values</h2>
               <span style={{ color: "#64748b", fontSize: "0.92rem" }}>
-                Read-only runtime values stored for this record.
+                Runtime values stored for this record. Blank values are shown as --.
               </span>
             </div>
             {orderedFieldEntries.length === 0 ? (
-              <span style={{ color: "#475569" }}>No field values were stored for this record.</span>
+              <RuntimeStatePanel title="No field values stored." variant="empty">
+                This record exists, but no template field values were saved for it.
+              </RuntimeStatePanel>
             ) : (
               <dl style={{ margin: 0, display: "grid", gap: "0.85rem" }}>
                 {orderedFieldEntries.map((entry) => (
                   <div key={entry.key} style={{ borderBottom: "1px solid #e2e8f0", paddingBottom: "0.85rem" }}>
                     <dt style={{ fontWeight: 700, color: "#475569" }}>{entry.label}</dt>
                     <dd style={{ margin: "0.25rem 0 0", color: "#0f172a", whiteSpace: "pre-wrap" }}>
-                      {entry.value}
+                      {formatFieldValue(entry.value)}
                     </dd>
                   </div>
                 ))}
@@ -160,6 +185,14 @@ export function RuntimeRecordDetailPage() {
       ) : null}
     </main>
   );
+}
+
+function formatFieldValue(value: string | undefined) {
+  if (value === undefined || value.trim() === "") {
+    return "--";
+  }
+
+  return value;
 }
 
 function formatCreatedAt(value: string) {

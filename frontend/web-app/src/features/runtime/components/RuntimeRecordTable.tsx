@@ -14,6 +14,17 @@ export function RuntimeRecordTable({ templateId, records, fields }: RuntimeRecor
   return (
     <div style={{ overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 680 }}>
+        <caption
+          style={{
+            textAlign: "left",
+            color: "#64748b",
+            fontSize: "0.9rem",
+            marginBottom: "0.75rem",
+            display: "block",
+          }}
+        >
+          Runtime records are listed newest first. Open a public ID to review its detail page.
+        </caption>
         <thead>
           <tr style={{ textAlign: "left", color: "#475569" }}>
             <th style={headerCellStyle}>Public ID</th>
@@ -32,16 +43,33 @@ export function RuntimeRecordTable({ templateId, records, fields }: RuntimeRecor
               <td style={bodyCellStyle}>
                 <Link
                   to={`/app/runtime/templates/${templateId}/records/${record.publicId}`}
+                  aria-label={`Open runtime record ${record.publicId}`}
                   style={{ color: "#0f766e", textDecoration: "none", fontWeight: 700 }}
                 >
                   {record.publicId}
                 </Link>
               </td>
-              <td style={bodyCellStyle}>{record.status}</td>
+              <td style={bodyCellStyle}>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    borderRadius: 999,
+                    border: "1px solid #cbd5e1",
+                    backgroundColor: "#f8fafc",
+                    padding: "0.22rem 0.55rem",
+                    fontSize: "0.86rem",
+                    fontWeight: 700,
+                    color: "#334155",
+                  }}
+                >
+                  {record.status}
+                </span>
+              </td>
               <td style={bodyCellStyle}>{formatCreatedAt(record.createdAt)}</td>
               {previewFields.map((field) => (
                 <td key={`${record.publicId}-${field.key}`} style={bodyCellStyle}>
-                  {record.fieldValues[field.key] ?? "--"}
+                  {formatPreviewValue(record.fieldValues[field.key])}
                 </td>
               ))}
             </tr>
@@ -65,6 +93,14 @@ const bodyCellStyle = {
   color: "#0f172a",
   verticalAlign: "top",
 } as const;
+
+function formatPreviewValue(value: string | undefined) {
+  if (value === undefined || value.trim() === "") {
+    return "--";
+  }
+
+  return value;
+}
 
 function formatCreatedAt(value: string) {
   const date = new Date(value);

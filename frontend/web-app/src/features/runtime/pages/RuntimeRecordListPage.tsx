@@ -5,6 +5,7 @@ import { TemplateLifecycleBadge } from "../../templates/components/TemplateLifec
 import { fetchRuntimeRecords } from "../api/runtime-api";
 import { runtimeQueryKeys } from "../api/query-keys";
 import { RuntimeRecordTable } from "../components/RuntimeRecordTable";
+import { RuntimeStatePanel } from "../components/RuntimeStatePanel";
 
 const pageWidthStyle = {
   maxWidth: 1040,
@@ -19,6 +20,17 @@ const panelStyle = {
   backgroundColor: "#ffffff",
   padding: "1rem 1.1rem",
   boxShadow: "0 16px 40px -32px rgba(15, 23, 42, 0.45)",
+} as const;
+
+const primaryLinkStyle = {
+  display: "inline-flex",
+  alignItems: "center",
+  borderRadius: 999,
+  backgroundColor: "#0f766e",
+  color: "#ffffff",
+  padding: "0.65rem 0.95rem",
+  textDecoration: "none",
+  fontWeight: 700,
 } as const;
 
 export function RuntimeRecordListPage() {
@@ -54,13 +66,16 @@ export function RuntimeRecordListPage() {
         </Link>
       </div>
 
-      {templateQuery.isLoading ? <div style={panelStyle}>Loading runtime records...</div> : null}
+      {templateQuery.isLoading ? (
+        <RuntimeStatePanel title="Loading runtime template..." variant="loading">
+          Preparing the runtime list and template metadata.
+        </RuntimeStatePanel>
+      ) : null}
 
       {unavailableMessage ? (
-        <div style={{ ...panelStyle, color: "#b91c1c", display: "grid", gap: "0.45rem" }}>
-          <strong>Runtime list unavailable.</strong>
-          <span>{unavailableMessage}</span>
-        </div>
+        <RuntimeStatePanel title="Runtime list unavailable." variant="error">
+          {unavailableMessage}
+        </RuntimeStatePanel>
       ) : null}
 
       {templateQuery.isSuccess && templateQuery.data.lifecycleStatus === "active" ? (
@@ -75,31 +90,30 @@ export function RuntimeRecordListPage() {
               <span style={{ color: "#64748b", fontSize: "0.9rem" }}>
                 Template ID: {templateQuery.data.templateId}
               </span>
-              <Link
-                to={`/app/runtime/templates/${templateQuery.data.templateId}/create`}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  borderRadius: 999,
-                  backgroundColor: "#0f766e",
-                  color: "#ffffff",
-                  padding: "0.65rem 0.95rem",
-                  textDecoration: "none",
-                  fontWeight: 700,
-                }}
-              >
+              <Link to={`/app/runtime/templates/${templateQuery.data.templateId}/create`} style={primaryLinkStyle}>
                 Create record
               </Link>
             </div>
           </header>
 
-          {recordsQuery.isLoading ? <div style={panelStyle}>Loading records...</div> : null}
+          {recordsQuery.isLoading ? (
+            <RuntimeStatePanel title="Loading runtime records..." variant="loading">
+              Fetching the newest records for this active template.
+            </RuntimeStatePanel>
+          ) : null}
 
           {recordsQuery.isSuccess && recordsQuery.data.records.length === 0 ? (
-            <section style={{ ...panelStyle, display: "grid", gap: "0.55rem" }}>
-              <strong style={{ color: "#0f172a" }}>No runtime records yet.</strong>
-              <span style={{ color: "#475569" }}>Create the first record.</span>
-            </section>
+            <RuntimeStatePanel
+              title="No runtime records yet."
+              variant="empty"
+              action={
+                <Link to={`/app/runtime/templates/${templateQuery.data.templateId}/create`} style={primaryLinkStyle}>
+                  Create first record
+                </Link>
+              }
+            >
+              Create the first record to start using this template at runtime.
+            </RuntimeStatePanel>
           ) : null}
 
           {recordsQuery.isSuccess && recordsQuery.data.records.length > 0 ? (

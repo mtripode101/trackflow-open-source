@@ -69,7 +69,7 @@ describe("RuntimeRecordListPage", () => {
     renderRuntimeListPage();
 
     await waitFor(() => expect(screen.getByText("Runtime records")).toBeInTheDocument());
-    expect(screen.getByRole("link", { name: "REC-200" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open runtime record REC-200" })).toHaveAttribute(
       "href",
       "/app/runtime/templates/travel-planner/records/REC-200",
     );
@@ -87,7 +87,37 @@ describe("RuntimeRecordListPage", () => {
     renderRuntimeListPage();
 
     expect(await screen.findByText("No runtime records yet.")).toBeInTheDocument();
-    expect(screen.getByText("Create the first record.")).toBeInTheDocument();
+    expect(screen.getByText("Create the first record to start using this template at runtime.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create first record" })).toHaveAttribute(
+      "href",
+      "/app/runtime/templates/travel-planner/create",
+    );
+  });
+
+
+  test("renders blank preview values with placeholders", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    fetchRuntimeRecordsMock.mockResolvedValue({
+      records: [
+        {
+          publicId: "REC-201",
+          templateId: "travel-planner",
+          templateVersion: 1,
+          recordType: "trip",
+          status: "planning",
+          createdAt: "2026-05-13T11:00:00Z",
+          fieldValues: {
+            destination: "",
+            owner: "Martin",
+          },
+        },
+      ],
+    });
+
+    renderRuntimeListPage();
+
+    expect(await screen.findByText("Runtime records")).toBeInTheDocument();
+    expect(screen.getAllByText("--").length).toBeGreaterThan(0);
   });
 
   test("renders unavailable state when template detail fails", async () => {

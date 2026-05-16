@@ -80,7 +80,8 @@ describe("RuntimeFormPage", () => {
     await waitFor(() => expect(screen.getByText("Travel Planner")).toBeInTheDocument());
     fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
 
-    expect(await screen.findByText("Destination is required.")).toBeInTheDocument();
+    expect(await screen.findByText("Review the highlighted field before creating the record.")).toBeInTheDocument();
+    expect(screen.getByText("Destination is required.")).toBeInTheDocument();
     expect(createRuntimeRecordMock).not.toHaveBeenCalled();
   });
 
@@ -169,6 +170,38 @@ describe("RuntimeFormPage", () => {
     });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: runtimeQueryKeys.records("travel-planner") });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: runtimeQueryKeys.record("travel-planner", "REC-123") });
+  });
+
+
+  test("clears stale create feedback when the user starts another record", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    createRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-123",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T10:15:30Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+      },
+    });
+
+    renderRuntimeFormPage();
+
+    await waitFor(() => expect(screen.getByLabelText("Destination *")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Destination *"), {
+      target: { value: "Buenos Aires" },
+    });
+    fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
+
+    expect(await screen.findByText("Runtime record created.")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Destination *"), {
+      target: { value: "Cordoba" },
+    });
+
+    expect(screen.queryByText("Runtime record created.")).not.toBeInTheDocument();
   });
 
   test("shows backend validation errors cleanly", async () => {

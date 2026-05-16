@@ -9,6 +9,11 @@ const inputStyle = {
   backgroundColor: "#ffffff",
 } as const;
 
+const errorInputStyle = {
+  borderColor: "#ef4444",
+  boxShadow: "0 0 0 3px rgba(239, 68, 68, 0.12)",
+} as const;
+
 type RuntimeFieldRendererProps = {
   field: TemplateFieldPreview;
   value: RuntimeFieldValue | "";
@@ -23,13 +28,19 @@ export function RuntimeFieldRenderer({
   onChange,
 }: RuntimeFieldRendererProps) {
   const labelText = `${field.label}${field.required ? " *" : ""}`;
+  const inputId = `runtime-field-${field.key}`;
+  const errorId = `${inputId}-error`;
+  const describedBy = errorMessage ? errorId : undefined;
+  const interactiveInputStyle = errorMessage ? { ...inputStyle, ...errorInputStyle } : inputStyle;
   const commonProps = {
-    id: `runtime-field-${field.key}`,
+    id: inputId,
     name: field.key,
     "aria-label": labelText,
+    "aria-invalid": Boolean(errorMessage),
+    "aria-describedby": describedBy,
     required: field.required,
     value,
-    style: inputStyle,
+    style: interactiveInputStyle,
   };
 
   return (
@@ -40,7 +51,7 @@ export function RuntimeFieldRenderer({
         <textarea
           {...commonProps}
           rows={4}
-          style={{ ...inputStyle, resize: "vertical" }}
+          style={{ ...interactiveInputStyle, resize: "vertical" }}
           onChange={(event) => onChange(field.key, event.target.value)}
         />
       ) : null}
@@ -88,7 +99,9 @@ export function RuntimeFieldRenderer({
       ) : null}
 
       {errorMessage ? (
-        <span style={{ color: "#b91c1c", fontSize: "0.88rem" }}>{errorMessage}</span>
+        <span id={errorId} role="alert" style={{ color: "#b91c1c", fontSize: "0.88rem", fontWeight: 600 }}>
+          {errorMessage}
+        </span>
       ) : null}
     </label>
   );
