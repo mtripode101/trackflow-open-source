@@ -37,9 +37,34 @@ export function DynamicRuntimeForm({
   onChange,
   onSubmit,
 }: DynamicRuntimeFormProps) {
+  const errorCount = Object.keys(fieldErrors).length;
+
   return (
     <section style={panelStyle}>
-      <h2 style={{ marginTop: 0, fontSize: "1.12rem", color: "#0f172a" }}>Create runtime record</h2>
+      <div style={{ display: "grid", gap: "0.25rem", marginBottom: "0.9rem" }}>
+        <h2 style={{ margin: 0, fontSize: "1.12rem", color: "#0f172a" }}>Create runtime record</h2>
+        <span style={{ color: "#64748b", fontSize: "0.92rem", lineHeight: 1.5 }}>
+          Complete the fields defined by this active template. Required fields are marked with *.
+        </span>
+      </div>
+
+      {errorCount > 0 ? (
+        <div
+          role="alert"
+          style={{
+            border: "1px solid #fecaca",
+            borderRadius: 12,
+            backgroundColor: "#fef2f2",
+            color: "#991b1b",
+            padding: "0.75rem 0.85rem",
+            marginBottom: "0.95rem",
+            fontWeight: 600,
+          }}
+        >
+          Review {errorCount === 1 ? "the highlighted field" : "the highlighted fields"} before creating the record.
+        </div>
+      ) : null}
+
       <form onSubmit={onSubmit} style={{ display: "grid", gap: "0.95rem" }}>
         {fields.map((field) => (
           <RuntimeFieldRenderer
@@ -51,18 +76,24 @@ export function DynamicRuntimeForm({
           />
         ))}
 
-        <div>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
           <button
             type="submit"
             disabled={isSubmitting}
+            aria-busy={isSubmitting}
             style={{
               ...primaryButtonStyle,
               cursor: isSubmitting ? "wait" : "pointer",
               opacity: isSubmitting ? 0.72 : 1,
             }}
           >
-            {isSubmitting ? "Creating..." : "Create record"}
+            {isSubmitting ? "Creating record..." : "Create record"}
           </button>
+          {isSubmitting ? (
+            <span role="status" style={{ color: "#64748b", fontSize: "0.92rem" }}>
+              Saving runtime values...
+            </span>
+          ) : null}
         </div>
       </form>
     </section>
