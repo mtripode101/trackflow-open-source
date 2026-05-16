@@ -9,11 +9,15 @@ const inputStyle = {
   backgroundColor: "#ffffff",
 } as const;
 
+const errorInputStyle = {
+  borderColor: "#ef4444",
+  boxShadow: "0 0 0 3px rgba(239, 68, 68, 0.12)",
+} as const;
+
 type RuntimeFieldRendererProps = {
   field: TemplateFieldPreview;
   value: RuntimeFieldValue | "";
   errorMessage?: string;
-  useNativeRequired?: boolean;
   onChange: (fieldKey: string, value: RuntimeFieldValue | "") => void;
 };
 
@@ -21,18 +25,22 @@ export function RuntimeFieldRenderer({
   field,
   value,
   errorMessage,
-  useNativeRequired = true,
   onChange,
 }: RuntimeFieldRendererProps) {
   const labelText = `${field.label}${field.required ? " *" : ""}`;
-  const selectOptions = field.options ?? [];
+  const inputId = `runtime-field-${field.key}`;
+  const errorId = `${inputId}-error`;
+  const describedBy = errorMessage ? errorId : undefined;
+  const interactiveInputStyle = errorMessage ? { ...inputStyle, ...errorInputStyle } : inputStyle;
   const commonProps = {
-    id: `runtime-field-${field.key}`,
+    id: inputId,
     name: field.key,
     "aria-label": labelText,
-    required: useNativeRequired && field.required,
+    "aria-invalid": Boolean(errorMessage),
+    "aria-describedby": describedBy,
+    required: field.required,
     value,
-    style: inputStyle,
+    style: interactiveInputStyle,
   };
 
   return (
@@ -43,7 +51,7 @@ export function RuntimeFieldRenderer({
         <textarea
           {...commonProps}
           rows={4}
-          style={{ ...inputStyle, resize: "vertical" }}
+          style={{ ...interactiveInputStyle, resize: "vertical" }}
           onChange={(event) => onChange(field.key, event.target.value)}
         />
       ) : null}
@@ -51,17 +59,10 @@ export function RuntimeFieldRenderer({
       {field.type === "select" ? (
         <select
           {...commonProps}
-          disabled={selectOptions.length === 0}
+          disabled
           onChange={(event) => onChange(field.key, event.target.value)}
         >
-          <option value="">
-            {selectOptions.length === 0 ? "Select options are not configured yet" : "Select an option"}
-          </option>
-          {selectOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
+          <option value="">Select options are not configured yet</option>
         </select>
       ) : null}
 
@@ -93,14 +94,14 @@ export function RuntimeFieldRenderer({
 
       {field.type === "select" ? (
         <span style={{ color: "#64748b", fontSize: "0.86rem" }}>
-          {selectOptions.length === 0
-            ? "Select fields need option metadata before they can be submitted from this runtime UI."
-            : "Choose one of the configured template options."}
+          Select fields need option metadata before they can be submitted from this foundation UI.
         </span>
       ) : null}
 
       {errorMessage ? (
-        <span style={{ color: "#b91c1c", fontSize: "0.88rem" }}>{errorMessage}</span>
+        <span id={errorId} role="alert" style={{ color: "#b91c1c", fontSize: "0.88rem", fontWeight: 600 }}>
+          {errorMessage}
+        </span>
       ) : null}
     </label>
   );

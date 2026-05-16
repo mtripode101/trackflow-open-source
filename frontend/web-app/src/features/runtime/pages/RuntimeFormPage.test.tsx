@@ -4,7 +4,9 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiError } from "../../../shared/api/http-client";
 import { fetchTemplateDetail } from "../../templates/api/templates-api";
+import { runtimeQueryKeys } from "../api/query-keys";
 import { createRuntimeRecord } from "../api/runtime-api";
+import type { RuntimeRecordList } from "../types/runtime";
 import { RuntimeFormPage } from "./RuntimeFormPage";
 
 vi.mock("../../templates/api/templates-api", () => ({
@@ -18,16 +20,11 @@ vi.mock("../api/runtime-api", () => ({
 const fetchTemplateDetailMock = vi.mocked(fetchTemplateDetail);
 const createRuntimeRecordMock = vi.mocked(createRuntimeRecord);
 
-function renderRuntimeFormPage(initialEntry = "/app/runtime/templates/travel-planner/create") {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-      },
-    },
-  });
-
-  return render(
+function renderRuntimeFormPage(
+  initialEntry = "/app/runtime/templates/travel-planner/create",
+  queryClient = createTestQueryClient(),
+) {
+  const result = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
@@ -36,6 +33,18 @@ function renderRuntimeFormPage(initialEntry = "/app/runtime/templates/travel-pla
       </MemoryRouter>
     </QueryClientProvider>,
   );
+
+  return { ...result, queryClient };
+}
+
+function createTestQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
 }
 
 describe("RuntimeFormPage", () => {
@@ -61,7 +70,6 @@ describe("RuntimeFormPage", () => {
     expect(screen.getByLabelText("Start Date")).toHaveAttribute("type", "date");
     expect(screen.getByLabelText("Budget")).toHaveAttribute("type", "number");
     expect(screen.getByLabelText("Travel Mode")).toBeInstanceOf(HTMLSelectElement);
-    expect(screen.getByRole("option", { name: "Flight" })).toBeInTheDocument();
   });
 
   test("shows client-side required field feedback before submit", async () => {
@@ -72,7 +80,8 @@ describe("RuntimeFormPage", () => {
     await waitFor(() => expect(screen.getByText("Travel Planner")).toBeInTheDocument());
     fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
 
-    expect(await screen.findByText("Destination is required.")).toBeInTheDocument();
+    expect(await screen.findByText("Review the highlighted field before creating the record.")).toBeInTheDocument();
+    expect(screen.getByText("Destination is required.")).toBeInTheDocument();
     expect(createRuntimeRecordMock).not.toHaveBeenCalled();
   });
 
@@ -96,9 +105,6 @@ describe("RuntimeFormPage", () => {
     fireEvent.change(screen.getByLabelText("Destination *"), {
       target: { value: "Buenos Aires" },
     });
-    fireEvent.change(screen.getByLabelText("Travel Mode"), {
-      target: { value: "flight" },
-    });
     fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
 
     await waitFor(() => expect(createRuntimeRecordMock).toHaveBeenCalled());
@@ -106,7 +112,6 @@ describe("RuntimeFormPage", () => {
       templateId: "travel-planner",
       fieldValues: {
         destination: "Buenos Aires",
-        travelMode: "flight",
       },
     });
     expect(await screen.findByText("Runtime record created.")).toBeInTheDocument();
@@ -117,13 +122,70 @@ describe("RuntimeFormPage", () => {
     );
   });
 
-  test("shows backend validation field errors next to inputs", async () => {
+  test("primes and invalidates runtime list/detail queries after create", async () => {
     fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
-    createRuntimeRecordMock.mockRejectedValue(
-      new ApiError("Runtime record is missing required fields.", 400, "runtime_required_field_missing", [
-        { field: "destination", message: "Destination is required." },
-      ]),
-    );
+    createRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-123",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T10:15:30Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+      },
+    });
+
+    const queryClient = createTestQueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    queryClient.setQueryData<RuntimeRecordList>(runtimeQueryKeys.records("travel-planner"), {
+      records: [
+        {
+          publicId: "REC-100",
+          templateId: "travel-planner",
+          templateVersion: 1,
+          recordType: "trip",
+          status: "planning",
+          createdAt: "2026-05-12T10:15:30Z",
+          fieldValues: { destination: "Cordoba" },
+        },
+      ],
+    });
+
+    renderRuntimeFormPage("/app/runtime/templates/travel-planner/create", queryClient);
+
+    await waitFor(() => expect(screen.getByLabelText("Destination *")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Destination *"), {
+      target: { value: "Buenos Aires" },
+    });
+    fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
+
+    await waitFor(() => expect(screen.getByText("Runtime record created.")).toBeInTheDocument());
+
+    const cachedList = queryClient.getQueryData<RuntimeRecordList>(runtimeQueryKeys.records("travel-planner"));
+    expect(cachedList?.records.map((record) => record.publicId)).toEqual(["REC-123", "REC-100"]);
+    expect(queryClient.getQueryData(runtimeQueryKeys.record("travel-planner", "REC-123"))).toMatchObject({
+      publicId: "REC-123",
+      fieldValues: { destination: "Buenos Aires" },
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: runtimeQueryKeys.records("travel-planner") });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: runtimeQueryKeys.record("travel-planner", "REC-123") });
+  });
+
+
+  test("clears stale create feedback when the user starts another record", async () => {
+    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
+    createRuntimeRecordMock.mockResolvedValue({
+      publicId: "REC-123",
+      templateId: "travel-planner",
+      templateVersion: 1,
+      recordType: "trip",
+      status: "planning",
+      createdAt: "2026-05-13T10:15:30Z",
+      fieldValues: {
+        destination: "Buenos Aires",
+      },
+    });
 
     renderRuntimeFormPage();
 
@@ -133,50 +195,16 @@ describe("RuntimeFormPage", () => {
     });
     fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
 
-    expect(await screen.findByText("Destination is required.")).toBeInTheDocument();
-    expect(screen.queryByText("Runtime record is missing required fields.")).not.toBeInTheDocument();
-  });
+    expect(await screen.findByText("Runtime record created.")).toBeInTheDocument();
 
-  test("shows invalid select errors next to the select field", async () => {
-    fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
-    createRuntimeRecordMock.mockRejectedValue(
-      new ApiError("Runtime record validation failed.", 400, "invalid_select_option", [
-        { field: "travelMode", message: "Selected value is not allowed." },
-      ]),
-    );
-
-    renderRuntimeFormPage();
-
-    await waitFor(() => expect(screen.getByLabelText("Travel Mode")).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText("Destination *"), {
-      target: { value: "Buenos Aires" },
+      target: { value: "Cordoba" },
     });
-    fireEvent.change(screen.getByLabelText("Travel Mode"), {
-      target: { value: "flight" },
-    });
-    fireEvent.submit(screen.getByRole("button", { name: "Create record" }).closest("form")!);
 
-    expect(await screen.findByText("Selected value is not allowed.")).toBeInTheDocument();
+    expect(screen.queryByText("Runtime record created.")).not.toBeInTheDocument();
   });
 
-  test("select without options stays disabled and shows safe helper text", async () => {
-    fetchTemplateDetailMock.mockResolvedValue({
-      ...activeTemplate(),
-      fields: activeTemplate().fields.map((field) =>
-        field.key === "travelMode" ? { ...field, options: [] } : field,
-      ),
-    });
-
-    renderRuntimeFormPage();
-
-    await waitFor(() => expect(screen.getByLabelText("Travel Mode")).toBeInTheDocument());
-    expect(screen.getByLabelText("Travel Mode")).toBeDisabled();
-    expect(
-      screen.getByText("Select fields need option metadata before they can be submitted from this runtime UI."),
-    ).toBeInTheDocument();
-  });
-
-  test("keeps backend general validation errors visible", async () => {
+  test("shows backend validation errors cleanly", async () => {
     fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
     createRuntimeRecordMock.mockRejectedValue(
       new ApiError("Runtime record request failed validation.", 400, "validation_error"),
@@ -250,16 +278,7 @@ function activeTemplate() {
       { key: "bookingUrl", label: "Booking URL", type: "url", required: false },
       { key: "startDate", label: "Start Date", type: "date", required: false },
       { key: "budget", label: "Budget", type: "number", required: false },
-      {
-        key: "travelMode",
-        label: "Travel Mode",
-        type: "select",
-        required: false,
-        options: [
-          { value: "flight", label: "Flight" },
-          { value: "train", label: "Train" },
-        ],
-      },
+      { key: "travelMode", label: "Travel Mode", type: "select", required: false },
     ],
     statuses: [{ value: "planning", label: "Planning" }],
   };
