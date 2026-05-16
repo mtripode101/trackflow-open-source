@@ -149,6 +149,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 templateDefinition.getTemplateVersion(),
                 publicId,
                 title,
+                actorId,
+                actorId,
                 false,
                 now,
                 now,
@@ -217,6 +219,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 templateDefinition.getTemplateVersion(),
                 templateDefinition.getRecordType(),
                 templateDefinition.getInitialStatus(),
+                actorId,
+                actorId,
                 now,
                 normalizedFieldValues
         );
@@ -280,6 +284,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                         Objects.requireNonNullElse(record.getTemplateVersion(), templateDefinition.getTemplateVersion()),
                         record.getRecordType(),
                         latestStatusesByRecordId.getOrDefault(record.getId(), templateDefinition.getInitialStatus()),
+                        record.getCreatedBy(),
+                        record.getOwnedBy(),
                         record.getCreatedAt(),
                         fieldValuesByRecordId.getOrDefault(record.getId(), Map.of())
                 ))
@@ -341,6 +347,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 Objects.requireNonNullElse(record.getTemplateVersion(), templateDefinition.getTemplateVersion()),
                 record.getRecordType(),
                 status,
+                record.getCreatedBy(),
+                record.getOwnedBy(),
                 record.getCreatedAt(),
                 fieldValues
         );
@@ -474,6 +482,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 templateDefinition.getTemplateVersion(),
                 templateDefinition.getRecordType(),
                 targetStatus,
+                record.getCreatedBy(),
+                record.getOwnedBy(),
                 record.getCreatedAt(),
                 fieldValues
         );
@@ -568,6 +578,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 templateDefinition.getTemplateVersion(),
                 templateDefinition.getRecordType(),
                 currentStatus,
+                record.getCreatedBy(),
+                record.getOwnedBy(),
                 record.getCreatedAt(),
                 normalizedFieldValues
         );

@@ -251,6 +251,8 @@ class AuthControllerSecurityTest {
                         1,
                         "travel-plan",
                         "planned",
+                        "user-789",
+                        "user-789",
                         OffsetDateTime.parse("2026-05-13T10:15:30Z"),
                         Map.of("name", "Trip to Japan")
                 ));
@@ -282,6 +284,8 @@ class AuthControllerSecurityTest {
                                 1,
                                 "travel-plan",
                                 "planned",
+                                "user-789",
+                                "user-789",
                                 OffsetDateTime.parse("2026-05-13T10:15:30Z"),
                                 Map.of("name", "Trip to Japan")
                         )
@@ -304,6 +308,8 @@ class AuthControllerSecurityTest {
                         1,
                         "travel-plan",
                         "planned",
+                        "user-789",
+                        "user-789",
                         OffsetDateTime.parse("2026-05-13T10:15:30Z"),
                         Map.of("name", "Trip to Japan")
                 ));

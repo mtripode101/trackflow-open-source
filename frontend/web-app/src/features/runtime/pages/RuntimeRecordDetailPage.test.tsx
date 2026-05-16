@@ -60,6 +60,8 @@ describe("RuntimeRecordDetailPage", () => {
       templateVersion: 1,
       recordType: "trip",
       status: "planning",
+      createdBy: "user-123",
+      ownedBy: "user-123",
       createdAt: "2026-05-13T11:00:00Z",
       fieldValues: {
         destination: "Buenos Aires",
@@ -74,6 +76,7 @@ describe("RuntimeRecordDetailPage", () => {
       expect(screen.getByText("REC-200")).toBeInTheDocument(),
     );
     expect(screen.getByText("planning")).toBeInTheDocument();
+    expect(screen.getAllByText("user-123").length).toBeGreaterThan(0);
     expect(screen.getByText("Buenos Aires")).toBeInTheDocument();
     expect(screen.getByText("Martin")).toBeInTheDocument();
     expect(screen.getByText("Window seat")).toBeInTheDocument();

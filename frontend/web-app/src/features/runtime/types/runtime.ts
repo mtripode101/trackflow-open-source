@@ -11,6 +11,8 @@ export type RuntimeRecord = {
   templateVersion: number;
   recordType: string;
   status: string;
+  createdBy?: string | null;
+  ownedBy?: string | null;
   createdAt: string;
   fieldValues: Record<string, string>;
 };
