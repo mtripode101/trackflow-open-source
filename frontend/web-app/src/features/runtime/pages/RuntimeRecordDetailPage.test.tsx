@@ -70,21 +70,35 @@ describe("RuntimeRecordDetailPage", () => {
 
     renderRuntimeRecordDetailPage();
 
-    await waitFor(() => expect(screen.getByText("REC-200")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("REC-200")).toBeInTheDocument(),
+    );
     expect(screen.getByText("planning")).toBeInTheDocument();
     expect(screen.getByText("Buenos Aires")).toBeInTheDocument();
     expect(screen.getByText("Martin")).toBeInTheDocument();
     expect(screen.getByText("Window seat")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Back to runtime records/i })).toHaveAttribute(
-      "href",
-      "/app/runtime/templates/travel-planner",
-    );
+    expect(
+      screen.getByRole("heading", { name: "Activity timeline" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Record created")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Created REC-200 from the active travel-planner template.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "User-facing runtime activity for this record. Internal audit details stay separate from this timeline.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Back to runtime records/i }),
+    ).toHaveAttribute("href", "/app/runtime/templates/travel-planner");
     expect(screen.getByRole("link", { name: "Create record" })).toHaveAttribute(
       "href",
       "/app/runtime/templates/travel-planner/create",
     );
   });
-
 
   test("renders blank field values with placeholders", async () => {
     fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
@@ -100,20 +114,30 @@ describe("RuntimeRecordDetailPage", () => {
       },
     });
 
-    renderRuntimeRecordDetailPage("/app/runtime/templates/travel-planner/records/REC-201");
+    renderRuntimeRecordDetailPage(
+      "/app/runtime/templates/travel-planner/records/REC-201",
+    );
 
     expect(await screen.findByText("REC-201")).toBeInTheDocument();
     expect(screen.getByText("--")).toBeInTheDocument();
-    expect(screen.getByText("Runtime values stored for this record. Blank values are shown as --.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Runtime values stored for this record. Blank values are shown as --.",
+      ),
+    ).toBeInTheDocument();
   });
 
   test("renders unavailable state when record is missing", async () => {
     fetchTemplateDetailMock.mockResolvedValue(activeTemplate());
-    fetchRuntimeRecordMock.mockRejectedValue(new Error("Runtime record not found."));
+    fetchRuntimeRecordMock.mockRejectedValue(
+      new Error("Runtime record not found."),
+    );
 
     renderRuntimeRecordDetailPage();
 
-    expect(await screen.findByText("Runtime record unavailable.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Runtime record unavailable."),
+    ).toBeInTheDocument();
     expect(screen.getByText("Runtime record not found.")).toBeInTheDocument();
   });
 });
@@ -125,7 +149,12 @@ function activeTemplate() {
     description: "Plan trips.",
     lifecycleStatus: "active" as const,
     fields: [
-      { key: "destination", label: "Destination", type: "text", required: true },
+      {
+        key: "destination",
+        label: "Destination",
+        type: "text",
+        required: true,
+      },
       { key: "owner", label: "Owner", type: "text", required: false },
       { key: "notes", label: "Notes", type: "textarea", required: false },
     ],

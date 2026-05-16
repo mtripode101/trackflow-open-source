@@ -4,6 +4,10 @@ import { fetchTemplateDetail } from "../../templates/api/templates-api";
 import { TemplateLifecycleBadge } from "../../templates/components/TemplateLifecycleBadge";
 import { fetchRuntimeRecord } from "../api/runtime-api";
 import { runtimeQueryKeys } from "../api/query-keys";
+import {
+  RuntimeActivityTimeline,
+  type RuntimeActivityEntry,
+} from "../components/RuntimeActivityTimeline";
 import { RuntimeStatePanel } from "../components/RuntimeStatePanel";
 
 const pageWidthStyle = {
@@ -33,7 +37,10 @@ const statusBadgeStyle = {
 } as const;
 
 export function RuntimeRecordDetailPage() {
-  const { templateId, publicId } = useParams<{ templateId: string; publicId: string }>();
+  const { templateId, publicId } = useParams<{
+    templateId: string;
+    publicId: string;
+  }>();
 
   const templateQuery = useQuery({
     queryKey: runtimeQueryKeys.template(templateId),
@@ -65,14 +72,22 @@ export function RuntimeRecordDetailPage() {
     templateQuery.isSuccess && recordQuery.isSuccess
       ? [
           ...templateQuery.data.fields
-            .filter((field) => Object.prototype.hasOwnProperty.call(recordQuery.data.fieldValues, field.key))
+            .filter((field) =>
+              Object.prototype.hasOwnProperty.call(
+                recordQuery.data.fieldValues,
+                field.key,
+              ),
+            )
             .map((field) => ({
               key: field.key,
               label: field.label,
               value: recordQuery.data.fieldValues[field.key],
             })),
           ...Object.entries(recordQuery.data.fieldValues)
-            .filter(([key]) => !templateQuery.data.fields.some((field) => field.key === key))
+            .filter(
+              ([key]) =>
+                !templateQuery.data.fields.some((field) => field.key === key),
+            )
             .map(([key, value]) => ({
               key,
               label: key,
@@ -81,11 +96,34 @@ export function RuntimeRecordDetailPage() {
         ]
       : [];
 
+  const activityEntries: RuntimeActivityEntry[] = recordQuery.isSuccess
+    ? [
+        {
+          id: `${recordQuery.data.publicId}-created`,
+          type: "runtime_record_created",
+          occurredAt: recordQuery.data.createdAt,
+          title: "Runtime record created",
+          description: `Created ${recordQuery.data.publicId} from the active ${recordQuery.data.templateId} template.`,
+        },
+      ]
+    : [];
+
   return (
     <main style={pageWidthStyle}>
-      <div style={{ marginBottom: "1.25rem", display: "flex", gap: "0.9rem", flexWrap: "wrap" }}>
+      <div
+        style={{
+          marginBottom: "1.25rem",
+          display: "flex",
+          gap: "0.9rem",
+          flexWrap: "wrap",
+        }}
+      >
         <Link
-          to={templateId ? `/app/runtime/templates/${templateId}` : "/app/templates"}
+          to={
+            templateId
+              ? `/app/runtime/templates/${templateId}`
+              : "/app/templates"
+          }
           style={{ color: "#0f766e", textDecoration: "none", fontWeight: 600 }}
         >
           {"<-"} Back to runtime records
@@ -93,7 +131,11 @@ export function RuntimeRecordDetailPage() {
         {templateId ? (
           <Link
             to={`/app/runtime/templates/${templateId}/create`}
-            style={{ color: "#0f766e", textDecoration: "none", fontWeight: 600 }}
+            style={{
+              color: "#0f766e",
+              textDecoration: "none",
+              fontWeight: 600,
+            }}
           >
             Create record
           </Link>
@@ -101,7 +143,10 @@ export function RuntimeRecordDetailPage() {
       </div>
 
       {templateQuery.isLoading ? (
-        <RuntimeStatePanel title="Loading runtime template..." variant="loading">
+        <RuntimeStatePanel
+          title="Loading runtime template..."
+          variant="loading"
+        >
           Preparing the runtime record detail page.
         </RuntimeStatePanel>
       ) : null}
@@ -121,9 +166,20 @@ export function RuntimeRecordDetailPage() {
       {templateQuery.isSuccess && recordQuery.isSuccess ? (
         <div style={{ display: "grid", gap: "1.25rem" }}>
           <header style={{ ...panelStyle, display: "grid", gap: "0.75rem" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-              <h1 style={{ margin: 0, fontSize: "1.85rem", color: "#0f172a" }}>{recordQuery.data.publicId}</h1>
-              <TemplateLifecycleBadge lifecycleStatus={templateQuery.data.lifecycleStatus} />
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.75rem",
+                flexWrap: "wrap",
+              }}
+            >
+              <h1 style={{ margin: 0, fontSize: "1.85rem", color: "#0f172a" }}>
+                {recordQuery.data.publicId}
+              </h1>
+              <TemplateLifecycleBadge
+                lifecycleStatus={templateQuery.data.lifecycleStatus}
+              />
             </div>
             <p style={{ margin: 0, color: "#475569", lineHeight: 1.6 }}>
               {templateQuery.data.name} runtime record detail.
@@ -138,42 +194,81 @@ export function RuntimeRecordDetailPage() {
             >
               <div>
                 <dt style={{ fontWeight: 700, color: "#475569" }}>Template</dt>
-                <dd style={{ margin: 0, color: "#0f172a" }}>{recordQuery.data.templateId}</dd>
+                <dd style={{ margin: 0, color: "#0f172a" }}>
+                  {recordQuery.data.templateId}
+                </dd>
               </div>
               <div>
-                <dt style={{ fontWeight: 700, color: "#475569" }}>Record Type</dt>
-                <dd style={{ margin: 0, color: "#0f172a" }}>{recordQuery.data.recordType}</dd>
+                <dt style={{ fontWeight: 700, color: "#475569" }}>
+                  Record Type
+                </dt>
+                <dd style={{ margin: 0, color: "#0f172a" }}>
+                  {recordQuery.data.recordType}
+                </dd>
               </div>
               <div>
                 <dt style={{ fontWeight: 700, color: "#475569" }}>Status</dt>
                 <dd style={{ margin: "0.2rem 0 0" }}>
-                  <span style={statusBadgeStyle}>{recordQuery.data.status}</span>
+                  <span style={statusBadgeStyle}>
+                    {recordQuery.data.status}
+                  </span>
                 </dd>
               </div>
               <div>
-                <dt style={{ fontWeight: 700, color: "#475569" }}>Created At</dt>
-                <dd style={{ margin: 0, color: "#0f172a" }}>{formatCreatedAt(recordQuery.data.createdAt)}</dd>
+                <dt style={{ fontWeight: 700, color: "#475569" }}>
+                  Created At
+                </dt>
+                <dd style={{ margin: 0, color: "#0f172a" }}>
+                  {formatCreatedAt(recordQuery.data.createdAt)}
+                </dd>
               </div>
             </dl>
           </header>
 
           <section style={panelStyle}>
-            <div style={{ display: "grid", gap: "0.2rem", marginBottom: "0.85rem" }}>
-              <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#0f172a" }}>Field values</h2>
+            <div
+              style={{
+                display: "grid",
+                gap: "0.2rem",
+                marginBottom: "0.85rem",
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#0f172a" }}>
+                Field values
+              </h2>
               <span style={{ color: "#64748b", fontSize: "0.92rem" }}>
-                Runtime values stored for this record. Blank values are shown as --.
+                Runtime values stored for this record. Blank values are shown as
+                --.
               </span>
             </div>
             {orderedFieldEntries.length === 0 ? (
-              <RuntimeStatePanel title="No field values stored." variant="empty">
-                This record exists, but no template field values were saved for it.
+              <RuntimeStatePanel
+                title="No field values stored."
+                variant="empty"
+              >
+                This record exists, but no template field values were saved for
+                it.
               </RuntimeStatePanel>
             ) : (
               <dl style={{ margin: 0, display: "grid", gap: "0.85rem" }}>
                 {orderedFieldEntries.map((entry) => (
-                  <div key={entry.key} style={{ borderBottom: "1px solid #e2e8f0", paddingBottom: "0.85rem" }}>
-                    <dt style={{ fontWeight: 700, color: "#475569" }}>{entry.label}</dt>
-                    <dd style={{ margin: "0.25rem 0 0", color: "#0f172a", whiteSpace: "pre-wrap" }}>
+                  <div
+                    key={entry.key}
+                    style={{
+                      borderBottom: "1px solid #e2e8f0",
+                      paddingBottom: "0.85rem",
+                    }}
+                  >
+                    <dt style={{ fontWeight: 700, color: "#475569" }}>
+                      {entry.label}
+                    </dt>
+                    <dd
+                      style={{
+                        margin: "0.25rem 0 0",
+                        color: "#0f172a",
+                        whiteSpace: "pre-wrap",
+                      }}
+                    >
                       {formatFieldValue(entry.value)}
                     </dd>
                   </div>
@@ -181,6 +276,8 @@ export function RuntimeRecordDetailPage() {
               </dl>
             )}
           </section>
+
+          <RuntimeActivityTimeline entries={activityEntries} />
         </div>
       ) : null}
     </main>
