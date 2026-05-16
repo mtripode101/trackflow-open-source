@@ -6,9 +6,10 @@ type RuntimeRecordTableProps = {
   templateId: string;
   records: RuntimeRecord[];
   fields: TemplateFieldPreview[];
+  caption?: string;
 };
 
-export function RuntimeRecordTable({ templateId, records, fields }: RuntimeRecordTableProps) {
+export function RuntimeRecordTable({ templateId, records, fields, caption }: RuntimeRecordTableProps) {
   const previewFields = fields.slice(0, 3);
 
   return (
@@ -23,7 +24,7 @@ export function RuntimeRecordTable({ templateId, records, fields }: RuntimeRecor
             display: "block",
           }}
         >
-          Runtime records are listed newest first. Open a public ID to review its detail page.
+          {caption ?? "Runtime records are listed newest first. Open a public ID to review its detail page."}
         </caption>
         <thead>
           <tr style={{ textAlign: "left", color: "#475569" }}>
