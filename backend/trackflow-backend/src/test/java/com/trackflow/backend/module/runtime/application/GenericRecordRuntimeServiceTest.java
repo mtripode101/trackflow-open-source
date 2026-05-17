@@ -352,9 +352,10 @@ class GenericRecordRuntimeServiceTest {
     @Test
     void listRuntimeRecordsReturnsActiveTemplateRecordsNewestFirst() {
         stubActiveTemplate();
-        when(recordRepository.findByWorkspaceIdAndModuleInstanceIdAndRecordTypeAndDeletedFalseOrderByCreatedAtDesc(
+        when(recordRepository.findByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndRecordTypeAndDeletedFalseOrderByCreatedAtDesc(
                 AUTH_WORKSPACE_ID,
                 AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
                 "travel-plan"
         )).thenReturn(List.of(
                 new RecordEntity(
@@ -571,9 +572,10 @@ class GenericRecordRuntimeServiceTest {
     @Test
     void changeRuntimeRecordStatusPersistsStatusHistoryAuditAndEvent() {
         stubActiveTemplate();
-        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
                 AUTH_WORKSPACE_ID,
                 AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
                 "REC-200"
         )).thenReturn(Optional.of(existingRuntimeRecord("record-new", "travel-planner", "travel-plan", "REC-200")));
         when(recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc("record-new"))
@@ -664,9 +666,10 @@ class GenericRecordRuntimeServiceTest {
     @Test
     void changeRuntimeRecordStatusRejectsMissingRecord() {
         stubActiveTemplate();
-        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
                 AUTH_WORKSPACE_ID,
                 AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
                 "REC-404"
         )).thenReturn(Optional.empty());
 
@@ -689,11 +692,12 @@ class GenericRecordRuntimeServiceTest {
     @Test
     void changeRuntimeRecordStatusRejectsTemplateMismatch() {
         stubActiveTemplate();
-        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
                 AUTH_WORKSPACE_ID,
                 AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
                 "REC-999"
-        )).thenReturn(Optional.of(existingRuntimeRecord("record-other", "project-tracker", "project", "REC-999")));
+        )).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> genericRecordRuntimeService.changeStatus(
                 "travel-planner",
@@ -706,7 +710,7 @@ class GenericRecordRuntimeServiceTest {
                 )
         ))
                 .isInstanceOf(RuntimeApiException.class)
-                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_template_mismatch"));
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_record_not_found"));
 
         verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
     }
@@ -735,9 +739,10 @@ class GenericRecordRuntimeServiceTest {
     @Test
     void updateRuntimeRecordReplacesFieldValuesAndPreservesStatus() {
         stubActiveTemplate();
-        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
                 AUTH_WORKSPACE_ID,
                 AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
                 "REC-200"
         )).thenReturn(Optional.of(existingRuntimeRecord("record-new", "travel-planner", "travel-plan", "REC-200")));
         when(recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc("record-new"))
@@ -868,6 +873,26 @@ class GenericRecordRuntimeServiceTest {
     }
 
     @Test
+    void updateRuntimeRecordRejectsOwnershipFieldMutation() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-200",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan", "ownedBy", "another-user")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_field_not_editable"));
+
+        verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
     void updateRuntimeRecordPreservesSelectValidation() {
         stubActiveTemplate();
 
@@ -890,9 +915,10 @@ class GenericRecordRuntimeServiceTest {
     @Test
     void updateRuntimeRecordRejectsMissingRecord() {
         stubActiveTemplate();
-        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
                 AUTH_WORKSPACE_ID,
                 AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
                 "REC-404"
         )).thenReturn(Optional.empty());
 
@@ -915,11 +941,12 @@ class GenericRecordRuntimeServiceTest {
     @Test
     void updateRuntimeRecordRejectsTemplateMismatch() {
         stubActiveTemplate();
-        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
                 AUTH_WORKSPACE_ID,
                 AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
                 "REC-999"
-        )).thenReturn(Optional.of(existingRuntimeRecord("record-other", "project-tracker", "project", "REC-999")));
+        )).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
                 "travel-planner",
@@ -932,7 +959,7 @@ class GenericRecordRuntimeServiceTest {
                 )
         ))
                 .isInstanceOf(RuntimeApiException.class)
-                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_template_mismatch"));
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_record_not_found"));
 
         verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
     }
@@ -961,9 +988,10 @@ class GenericRecordRuntimeServiceTest {
     @Test
     void runtimeTimelineReturnsCreatedStatusAndNoteItemsOldestFirst() {
         stubActiveTemplateDefinition();
-        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
                 AUTH_WORKSPACE_ID,
                 AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
                 "REC-200"
         )).thenReturn(Optional.of(existingRuntimeRecord("record-new", "travel-planner", "travel-plan", "REC-200")));
         when(domainEventRepository.findByRecordIdOrderByOccurredAtDesc("record-new")).thenReturn(List.of(
@@ -1004,9 +1032,10 @@ class GenericRecordRuntimeServiceTest {
     @Test
     void runtimeNoteCreationPersistsNoteAuditAndEvent() {
         stubActiveTemplateDefinition();
-        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
                 AUTH_WORKSPACE_ID,
                 AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
                 "REC-200"
         )).thenReturn(Optional.of(existingRuntimeRecord("record-new", "travel-planner", "travel-plan", "REC-200")));
 
@@ -1078,9 +1107,10 @@ class GenericRecordRuntimeServiceTest {
     @Test
     void runtimeTimelineRejectsMissingRecord() {
         stubActiveTemplateDefinition();
-        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+        when(recordRepository.findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
                 AUTH_WORKSPACE_ID,
                 AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
                 "REC-404"
         )).thenReturn(Optional.empty());
 
