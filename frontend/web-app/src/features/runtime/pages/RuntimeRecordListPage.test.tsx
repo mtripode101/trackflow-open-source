@@ -58,6 +58,8 @@ describe("RuntimeRecordListPage", () => {
           templateVersion: 1,
           recordType: "trip",
           status: "planning",
+          createdBy: "user-123",
+          ownedBy: "user-123",
           createdAt: "2026-05-13T11:00:00Z",
           fieldValues: {
             destination: "Buenos Aires",
@@ -78,6 +80,8 @@ describe("RuntimeRecordListPage", () => {
     expect(screen.getByLabelText("Filter runtime records by status")).toBeInTheDocument();
     expect(screen.getByLabelText("Sort runtime records")).toBeInTheDocument();
     expect(screen.getByText("Showing 1 of 1 runtime records.")).toBeInTheDocument();
+    expect(screen.getAllByText("Owner").length).toBeGreaterThan(0);
+    expect(screen.getByText("user-123")).toBeInTheDocument();
     expect(screen.getByText("Buenos Aires")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create record" })).toHaveAttribute(
       "href",

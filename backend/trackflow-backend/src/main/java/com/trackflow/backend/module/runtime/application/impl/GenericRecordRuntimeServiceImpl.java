@@ -66,7 +66,9 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
             "createdAt",
             "workspaceId",
             "moduleInstanceId",
-            "actorId"
+            "actorId",
+            "createdBy",
+            "ownedBy"
     );
 
     private final TemplateDefinitionRepository templateDefinitionRepository;
@@ -149,6 +151,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 templateDefinition.getTemplateVersion(),
                 publicId,
                 title,
+                actorId,
+                actorId,
                 false,
                 now,
                 now,
@@ -217,6 +221,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 templateDefinition.getTemplateVersion(),
                 templateDefinition.getRecordType(),
                 templateDefinition.getInitialStatus(),
+                actorId,
+                actorId,
                 now,
                 normalizedFieldValues
         );
@@ -241,9 +247,10 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
         String resolvedModuleInstanceId = requireNonBlank(moduleInstanceId, "moduleInstanceId is required.");
 
         List<RecordEntity> records = recordRepository
-                .findByWorkspaceIdAndModuleInstanceIdAndRecordTypeAndDeletedFalseOrderByCreatedAtDesc(
+                .findByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndRecordTypeAndDeletedFalseOrderByCreatedAtDesc(
                         resolvedWorkspaceId,
                         resolvedModuleInstanceId,
+                        templateDefinition.getTemplateId(),
                         templateDefinition.getRecordType()
                 );
 
@@ -280,6 +287,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                         Objects.requireNonNullElse(record.getTemplateVersion(), templateDefinition.getTemplateVersion()),
                         record.getRecordType(),
                         latestStatusesByRecordId.getOrDefault(record.getId(), templateDefinition.getInitialStatus()),
+                        record.getCreatedBy(),
+                        record.getOwnedBy(),
                         record.getCreatedAt(),
                         fieldValuesByRecordId.getOrDefault(record.getId(), Map.of())
                 ))
@@ -341,6 +350,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 Objects.requireNonNullElse(record.getTemplateVersion(), templateDefinition.getTemplateVersion()),
                 record.getRecordType(),
                 status,
+                record.getCreatedBy(),
+                record.getOwnedBy(),
                 record.getCreatedAt(),
                 fieldValues
         );
@@ -383,19 +394,7 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
             );
         }
 
-        RecordEntity record = recordRepository
-                .findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
-                        workspaceId,
-                        moduleInstanceId,
-                        publicId.trim()
-                )
-                .orElseThrow(() -> new RuntimeApiException(
-                        HttpStatus.NOT_FOUND,
-                        "runtime_record_not_found",
-                        "Runtime record not found."
-                ));
-
-        validateRecordBelongsToTemplate(record, templateDefinition);
+        RecordEntity record = loadRuntimeRecord(templateDefinition, publicId, workspaceId, moduleInstanceId);
 
         String previousStatus = recordStatusRepository.findFirstByRecordIdOrderByChangedAtDesc(record.getId())
                 .map(RecordStatusEntity::getStatus)
@@ -474,6 +473,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 templateDefinition.getTemplateVersion(),
                 templateDefinition.getRecordType(),
                 targetStatus,
+                record.getCreatedBy(),
+                record.getOwnedBy(),
                 record.getCreatedAt(),
                 fieldValues
         );
@@ -568,6 +569,8 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                 templateDefinition.getTemplateVersion(),
                 templateDefinition.getRecordType(),
                 currentStatus,
+                record.getCreatedBy(),
+                record.getOwnedBy(),
                 record.getCreatedAt(),
                 normalizedFieldValues
         );
@@ -739,10 +742,11 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
             throw badRequest("runtime_request_invalid", "publicId is required.", "publicId", "publicId is required.");
         }
 
-        RecordEntity record = recordRepository
-                .findFirstByWorkspaceIdAndModuleInstanceIdAndPublicIdAndDeletedFalse(
+        return recordRepository
+                .findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
                         workspaceId,
                         moduleInstanceId,
+                        templateDefinition.getTemplateId(),
                         publicId.trim()
                 )
                 .orElseThrow(() -> new RuntimeApiException(
@@ -750,9 +754,6 @@ public class GenericRecordRuntimeServiceImpl implements GenericRecordRuntimeServ
                         "runtime_record_not_found",
                         "Runtime record not found."
                 ));
-
-        validateRecordBelongsToTemplate(record, templateDefinition);
-        return record;
     }
 
     private void validateRecordBelongsToTemplate(

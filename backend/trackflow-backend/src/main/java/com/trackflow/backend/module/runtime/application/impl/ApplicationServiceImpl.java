@@ -81,6 +81,8 @@ public class ApplicationServiceImpl implements ApplicationService {
                 runtimeContext.templateVersion(),
                 publicId,
                 title,
+                request.actorId(),
+                request.actorId(),
                 false,
                 now,
                 now,

@@ -30,6 +30,7 @@ export function RuntimeRecordTable({ templateId, records, fields, caption }: Run
           <tr style={{ textAlign: "left", color: "#475569" }}>
             <th style={headerCellStyle}>Public ID</th>
             <th style={headerCellStyle}>Status</th>
+            <th style={headerCellStyle}>Owner</th>
             <th style={headerCellStyle}>Created At</th>
             {previewFields.map((field) => (
               <th key={field.key} style={headerCellStyle}>
@@ -67,6 +68,7 @@ export function RuntimeRecordTable({ templateId, records, fields, caption }: Run
                   {record.status}
                 </span>
               </td>
+              <td style={bodyCellStyle}>{formatOwnershipValue(record.ownedBy ?? record.createdBy)}</td>
               <td style={bodyCellStyle}>{formatCreatedAt(record.createdAt)}</td>
               {previewFields.map((field) => (
                 <td key={`${record.publicId}-${field.key}`} style={bodyCellStyle}>
@@ -94,6 +96,14 @@ const bodyCellStyle = {
   color: "#0f172a",
   verticalAlign: "top",
 } as const;
+
+function formatOwnershipValue(value: string | null | undefined) {
+  if (value === undefined || value === null || value.trim() === "") {
+    return "Runtime system";
+  }
+
+  return value;
+}
 
 function formatPreviewValue(value: string | undefined) {
   if (value === undefined || value.trim() === "") {

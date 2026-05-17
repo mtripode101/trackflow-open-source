@@ -21,6 +21,13 @@ public interface RecordRepository extends JpaRepository<RecordEntity, String> {
             String recordType
     );
 
+    List<RecordEntity> findByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndRecordTypeAndDeletedFalseOrderByCreatedAtDesc(
+            String workspaceId,
+            String moduleInstanceId,
+            String templateId,
+            String recordType
+    );
+
     List<RecordEntity> findByWorkspaceIdAndModuleInstanceIdAndRecordTypeAndDeletedFalseOrderByCreatedAtDesc(
             String workspaceId,
             String moduleInstanceId,

@@ -9,6 +9,7 @@ import {
   type RuntimeActivityEntry,
 } from "../components/RuntimeActivityTimeline";
 import { RuntimeStatePanel } from "../components/RuntimeStatePanel";
+import { RuntimeOwnershipSummary } from "../components/RuntimeOwnershipSummary";
 
 const pageWidthStyle = {
   maxWidth: 1040,
@@ -225,6 +226,8 @@ export function RuntimeRecordDetailPage() {
             </dl>
           </header>
 
+          <RuntimeOwnershipSummary owner={recordQuery.data.ownedBy} createdBy={recordQuery.data.createdBy} />
+
           <section style={panelStyle}>
             <div
               style={{
@@ -283,6 +286,7 @@ export function RuntimeRecordDetailPage() {
     </main>
   );
 }
+
 
 function formatFieldValue(value: string | undefined) {
   if (value === undefined || value.trim() === "") {

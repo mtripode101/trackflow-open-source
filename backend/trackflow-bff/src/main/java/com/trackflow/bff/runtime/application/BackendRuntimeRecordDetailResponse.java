@@ -9,6 +9,8 @@ public record BackendRuntimeRecordDetailResponse(
         int templateVersion,
         String recordType,
         String status,
+        String createdBy,
+        String ownedBy,
         OffsetDateTime createdAt,
         Map<String, String> fieldValues
 ) {
