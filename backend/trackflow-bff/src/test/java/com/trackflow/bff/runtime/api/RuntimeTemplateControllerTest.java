@@ -41,6 +41,8 @@ class RuntimeTemplateControllerTest {
                         1,
                         "travel-plan",
                         "planned",
+                        "user-789",
+                        "user-789",
                         OffsetDateTime.parse("2026-05-13T10:15:30Z"),
                         Map.of("name", "Trip to Japan", "owner", "Martin")
                 ));
@@ -63,6 +65,8 @@ class RuntimeTemplateControllerTest {
                                 1,
                                 "travel-plan",
                                 "planned",
+                                "user-789",
+                                "user-789",
                                 OffsetDateTime.parse("2026-05-13T10:15:30Z"),
                                 Map.of("name", "Trip to Japan", "owner", "Martin")
                         )
@@ -85,6 +89,8 @@ class RuntimeTemplateControllerTest {
                         1,
                         "travel-plan",
                         "planned",
+                        "user-789",
+                        "user-789",
                         OffsetDateTime.parse("2026-05-13T10:15:30Z"),
                         Map.of("name", "Trip to Japan", "owner", "Martin")
                 ));
@@ -144,6 +150,8 @@ class RuntimeTemplateControllerTest {
                 1,
                 "travel-plan",
                 "booked",
+                "user-789",
+                "user-789",
                 OffsetDateTime.parse("2026-05-13T10:15:30Z"),
                 Map.of("name", "Trip to Japan")
         ));
@@ -173,6 +181,8 @@ class RuntimeTemplateControllerTest {
                 1,
                 "travel-plan",
                 "booked",
+                "user-789",
+                "user-789",
                 OffsetDateTime.parse("2026-05-13T10:15:30Z"),
                 Map.of("name", "Trip to Mendoza")
         ));

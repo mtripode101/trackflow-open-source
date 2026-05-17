@@ -320,6 +320,8 @@ public class RuntimeTemplateBffService {
                 backendResponse.templateVersion(),
                 backendResponse.recordType(),
                 backendResponse.status(),
+                backendResponse.createdBy(),
+                backendResponse.ownedBy(),
                 backendResponse.createdAt(),
                 backendResponse.fieldValues()
         );
@@ -332,6 +334,8 @@ public class RuntimeTemplateBffService {
                 backendResponse.templateVersion(),
                 backendResponse.recordType(),
                 backendResponse.status(),
+                backendResponse.createdBy(),
+                backendResponse.ownedBy(),
                 backendResponse.createdAt(),
                 backendResponse.fieldValues()
         );
@@ -344,6 +348,8 @@ public class RuntimeTemplateBffService {
                 backendResponse.templateVersion(),
                 backendResponse.recordType(),
                 backendResponse.status(),
+                backendResponse.createdBy(),
+                backendResponse.ownedBy(),
                 backendResponse.createdAt(),
                 backendResponse.fieldValues()
         );

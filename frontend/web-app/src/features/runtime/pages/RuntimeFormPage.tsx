@@ -194,13 +194,13 @@ function validateRequiredFields(
 ) {
   return fields.reduce<Record<string, string>>((errors, field) => {
     const value = values[field.key];
-    if (field.type === "select" && (field.options?.length ?? 0) === 0) {
-      errors[field.key] = "Select options are not configured for this field yet.";
+    if (field.required && (value === undefined || String(value).trim() === "")) {
+      errors[field.key] = `${field.label} is required.`;
       return errors;
     }
 
-    if (field.required && (value === undefined || String(value).trim() === "")) {
-      errors[field.key] = `${field.label} is required.`;
+    if (field.type === "select" && value !== undefined && String(value).trim() !== "" && (field.options?.length ?? 0) === 0) {
+      errors[field.key] = "Select options are not configured for this field yet.";
     }
 
     return errors;

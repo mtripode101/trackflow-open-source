@@ -38,6 +38,12 @@ public class RecordEntity {
     @Column(name = "title", nullable = false)
     private String title;
 
+    @Column(name = "created_by")
+    private String createdBy;
+
+    @Column(name = "owned_by")
+    private String ownedBy;
+
     @Column(name = "deleted", nullable = false)
     private boolean deleted;
 
@@ -56,7 +62,7 @@ public class RecordEntity {
     public RecordEntity(String id, String workspaceId, String moduleInstanceId, String recordType, String publicId,
                         String title, boolean deleted, OffsetDateTime createdAt, OffsetDateTime updatedAt,
                         OffsetDateTime deletedAt) {
-        this(id, workspaceId, moduleInstanceId, recordType, null, null, publicId, title, deleted, createdAt, updatedAt, deletedAt);
+        this(id, workspaceId, moduleInstanceId, recordType, null, null, publicId, title, null, null, deleted, createdAt, updatedAt, deletedAt);
     }
 
     public RecordEntity(
@@ -68,6 +74,8 @@ public class RecordEntity {
             Integer templateVersion,
             String publicId,
             String title,
+            String createdBy,
+            String ownedBy,
             boolean deleted,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
@@ -81,6 +89,8 @@ public class RecordEntity {
         this.templateVersion = templateVersion;
         this.publicId = publicId;
         this.title = title;
+        this.createdBy = createdBy;
+        this.ownedBy = ownedBy;
         this.deleted = deleted;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -117,6 +127,14 @@ public class RecordEntity {
 
     public String getTitle() {
         return title;
+    }
+
+    public String getCreatedBy() {
+        return createdBy;
+    }
+
+    public String getOwnedBy() {
+        return ownedBy;
     }
 
     public boolean isDeleted() {
