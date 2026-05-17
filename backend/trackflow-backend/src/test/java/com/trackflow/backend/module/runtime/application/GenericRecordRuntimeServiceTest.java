@@ -1104,6 +1104,93 @@ class GenericRecordRuntimeServiceTest {
         verify(noteRepository, never()).save(any(NoteEntity.class));
     }
 
+
+    @Test
+    void statusChangeDoesNotMutateRecordOutsideRuntimeContext() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.changeStatus(
+                "travel-planner",
+                "REC-404",
+                new ChangeGenericRuntimeRecordStatusRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        "booked"
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_record_not_found"));
+
+        verify(recordRepository).findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
+                "REC-404"
+        );
+        verify(recordStatusRepository, never()).save(any(RecordStatusEntity.class));
+        verify(auditLogRepository, never()).save(any(AuditLogEntity.class));
+        verify(eventPublisher, never()).publish(any(DomainEventPayload.class));
+    }
+
+    @Test
+    void updateDoesNotMutateRecordOutsideRuntimeContext() {
+        stubActiveTemplate();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.updateRecord(
+                "travel-planner",
+                "REC-404",
+                new UpdateGenericRuntimeRecordRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        Map.of("name", "Trip to Japan")
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_record_not_found"));
+
+        verify(recordRepository).findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
+                "REC-404"
+        );
+        verify(recordFieldValueRepository, never()).deleteByRecordId(org.mockito.ArgumentMatchers.anyString());
+        verify(recordRepository, never()).save(any(RecordEntity.class));
+        verify(auditLogRepository, never()).save(any(AuditLogEntity.class));
+        verify(eventPublisher, never()).publish(any(DomainEventPayload.class));
+    }
+
+    @Test
+    void noteCreationDoesNotMutateRecordOutsideRuntimeContext() {
+        stubActiveTemplateDefinition();
+
+        assertThatThrownBy(() -> genericRecordRuntimeService.addNote(
+                "travel-planner",
+                "REC-404",
+                new CreateGenericRuntimeNoteRequest(
+                        AUTH_WORKSPACE_ID,
+                        AUTH_MODULE_INSTANCE_ID,
+                        AUTH_ACTOR_ID,
+                        "Context-safe note"
+                )
+        ))
+                .isInstanceOf(RuntimeApiException.class)
+                .satisfies(error -> assertThat(((RuntimeApiException) error).code()).isEqualTo("runtime_record_not_found"));
+
+        verify(recordRepository).findFirstByWorkspaceIdAndModuleInstanceIdAndTemplateIdAndPublicIdAndDeletedFalse(
+                AUTH_WORKSPACE_ID,
+                AUTH_MODULE_INSTANCE_ID,
+                "travel-planner",
+                "REC-404"
+        );
+        verify(noteRepository, never()).save(any(NoteEntity.class));
+        verify(recordRepository, never()).save(any(RecordEntity.class));
+        verify(auditLogRepository, never()).save(any(AuditLogEntity.class));
+        verify(eventPublisher, never()).publish(any(DomainEventPayload.class));
+    }
+
     @Test
     void runtimeTimelineRejectsMissingRecord() {
         stubActiveTemplateDefinition();
