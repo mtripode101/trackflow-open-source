@@ -1,6 +1,6 @@
 package com.trackflow.backend.module.runtime.api;
 
-import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeService;
+import com.trackflow.backend.module.runtime.application.facade.RuntimeApplicationFacade;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
@@ -19,10 +19,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Runtime Templates")
 public class RuntimeTemplateController {
 
-    private final GenericRecordRuntimeService genericRecordRuntimeService;
+    private final RuntimeApplicationFacade runtimeApplicationFacade;
 
-    public RuntimeTemplateController(GenericRecordRuntimeService genericRecordRuntimeService) {
-        this.genericRecordRuntimeService = genericRecordRuntimeService;
+    public RuntimeTemplateController(RuntimeApplicationFacade runtimeApplicationFacade) {
+        this.runtimeApplicationFacade = runtimeApplicationFacade;
     }
 
     @GetMapping("/{templateId}/records")
@@ -33,7 +33,7 @@ public class RuntimeTemplateController {
             @RequestParam String moduleInstanceId
     ) {
         return new GenericRuntimeRecordListResponse(
-                genericRecordRuntimeService.listRecords(templateId, workspaceId, moduleInstanceId)
+                runtimeApplicationFacade.listRecords(templateId, workspaceId, moduleInstanceId)
         );
     }
 
@@ -45,7 +45,7 @@ public class RuntimeTemplateController {
             @RequestParam String workspaceId,
             @RequestParam String moduleInstanceId
     ) {
-        return genericRecordRuntimeService.getRecord(templateId, publicId, workspaceId, moduleInstanceId);
+        return runtimeApplicationFacade.getRecord(templateId, publicId, workspaceId, moduleInstanceId);
     }
 
     @PostMapping("/{templateId}/records")
@@ -55,7 +55,7 @@ public class RuntimeTemplateController {
             @PathVariable String templateId,
             @RequestBody CreateGenericRuntimeRecordRequest request
     ) {
-        return genericRecordRuntimeService.createRecord(templateId, request);
+        return runtimeApplicationFacade.createRecord(templateId, request);
     }
 
     @PostMapping("/{templateId}/records/{publicId}/status")
@@ -65,7 +65,7 @@ public class RuntimeTemplateController {
             @PathVariable String publicId,
             @RequestBody ChangeGenericRuntimeRecordStatusRequest request
     ) {
-        return genericRecordRuntimeService.changeStatus(templateId, publicId, request);
+        return runtimeApplicationFacade.changeStatus(templateId, publicId, request);
     }
 
     @PutMapping("/{templateId}/records/{publicId}")
@@ -75,7 +75,7 @@ public class RuntimeTemplateController {
             @PathVariable String publicId,
             @RequestBody UpdateGenericRuntimeRecordRequest request
     ) {
-        return genericRecordRuntimeService.updateRecord(templateId, publicId, request);
+        return runtimeApplicationFacade.updateRecord(templateId, publicId, request);
     }
 
     @GetMapping("/{templateId}/records/{publicId}/timeline")
@@ -87,7 +87,7 @@ public class RuntimeTemplateController {
             @RequestParam String moduleInstanceId
     ) {
         return new GenericRuntimeTimelineResponse(
-                genericRecordRuntimeService.getTimeline(templateId, publicId, workspaceId, moduleInstanceId)
+                runtimeApplicationFacade.getTimeline(templateId, publicId, workspaceId, moduleInstanceId)
         );
     }
 
@@ -99,6 +99,6 @@ public class RuntimeTemplateController {
             @PathVariable String publicId,
             @RequestBody CreateGenericRuntimeNoteRequest request
     ) {
-        return genericRecordRuntimeService.addNote(templateId, publicId, request);
+        return runtimeApplicationFacade.addNote(templateId, publicId, request);
     }
 }
