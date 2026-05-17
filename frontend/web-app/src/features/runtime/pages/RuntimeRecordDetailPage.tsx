@@ -9,6 +9,7 @@ import {
   type RuntimeActivityEntry,
 } from "../components/RuntimeActivityTimeline";
 import { RuntimeStatePanel } from "../components/RuntimeStatePanel";
+import { RuntimeOwnershipSummary } from "../components/RuntimeOwnershipSummary";
 
 const pageWidthStyle = {
   maxWidth: 1040,
@@ -207,18 +208,6 @@ export function RuntimeRecordDetailPage() {
                 </dd>
               </div>
               <div>
-                <dt style={{ fontWeight: 700, color: "#475569" }}>Owner</dt>
-                <dd style={{ margin: 0, color: "#0f172a" }}>
-                  {formatOwnershipValue(recordQuery.data.ownedBy ?? recordQuery.data.createdBy)}
-                </dd>
-              </div>
-              <div>
-                <dt style={{ fontWeight: 700, color: "#475569" }}>Created By</dt>
-                <dd style={{ margin: 0, color: "#0f172a" }}>
-                  {formatOwnershipValue(recordQuery.data.createdBy)}
-                </dd>
-              </div>
-              <div>
                 <dt style={{ fontWeight: 700, color: "#475569" }}>Status</dt>
                 <dd style={{ margin: "0.2rem 0 0" }}>
                   <span style={statusBadgeStyle}>
@@ -236,6 +225,8 @@ export function RuntimeRecordDetailPage() {
               </div>
             </dl>
           </header>
+
+          <RuntimeOwnershipSummary owner={recordQuery.data.ownedBy} createdBy={recordQuery.data.createdBy} />
 
           <section style={panelStyle}>
             <div
@@ -296,13 +287,6 @@ export function RuntimeRecordDetailPage() {
   );
 }
 
-function formatOwnershipValue(value: string | null | undefined) {
-  if (value === undefined || value === null || value.trim() === "") {
-    return "Runtime system";
-  }
-
-  return value;
-}
 
 function formatFieldValue(value: string | undefined) {
   if (value === undefined || value.trim() === "") {
