@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeService;
+import com.trackflow.backend.module.runtime.application.facade.RuntimeApplicationFacade;
 import com.trackflow.backend.module.runtime.application.RuntimeApiException;
 import com.trackflow.backend.module.runtime.application.RuntimeFieldError;
 import java.time.OffsetDateTime;
@@ -29,11 +29,11 @@ class RuntimeTemplateControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private GenericRecordRuntimeService genericRecordRuntimeService;
+    private RuntimeApplicationFacade runtimeApplicationFacade;
 
     @Test
     void getRuntimeRecordReturnsPublicSafeResponse() throws Exception {
-        given(genericRecordRuntimeService.getRecord("travel-planner", "REC-002", "workspace-123", "module-456"))
+        given(runtimeApplicationFacade.getRecord("travel-planner", "REC-002", "workspace-123", "module-456"))
                 .willReturn(new GenericRuntimeRecordSummaryResponse(
                         "REC-002",
                         "travel-planner",
@@ -56,12 +56,12 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.fieldValues.name").value("Trip to Japan"))
                 .andExpect(jsonPath("$.recordId").doesNotExist());
 
-        verify(genericRecordRuntimeService).getRecord("travel-planner", "REC-002", "workspace-123", "module-456");
+        verify(runtimeApplicationFacade).getRecord("travel-planner", "REC-002", "workspace-123", "module-456");
     }
 
     @Test
     void listRuntimeRecordsReturnsPublicSafeResponse() throws Exception {
-        given(genericRecordRuntimeService.listRecords("travel-planner", "workspace-123", "module-456"))
+        given(runtimeApplicationFacade.listRecords("travel-planner", "workspace-123", "module-456"))
                 .willReturn(java.util.List.of(
                         new GenericRuntimeRecordSummaryResponse(
                                 "REC-002",
@@ -86,12 +86,12 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.records[0].fieldValues.name").value("Trip to Japan"))
                 .andExpect(jsonPath("$.records[0].recordId").doesNotExist());
 
-        verify(genericRecordRuntimeService).listRecords("travel-planner", "workspace-123", "module-456");
+        verify(runtimeApplicationFacade).listRecords("travel-planner", "workspace-123", "module-456");
     }
 
     @Test
     void createRuntimeRecordReturnsCreatedResponse() throws Exception {
-        given(genericRecordRuntimeService.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
+        given(runtimeApplicationFacade.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
                 .willReturn(new GenericRuntimeRecordResponse(
                         "rec-001",
                         "REC-001",
@@ -124,13 +124,13 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.status").value("planned"))
                 .andExpect(jsonPath("$.fieldValues.name").value("Trip to Japan"));
 
-        verify(genericRecordRuntimeService)
+        verify(runtimeApplicationFacade)
                 .createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
     void changeRuntimeRecordStatusReturnsPublicSafeResponse() throws Exception {
-        given(genericRecordRuntimeService.changeStatus(
+        given(runtimeApplicationFacade.changeStatus(
                 org.mockito.ArgumentMatchers.eq("travel-planner"),
                 org.mockito.ArgumentMatchers.eq("REC-002"),
                 org.mockito.ArgumentMatchers.any()
@@ -162,7 +162,7 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.status").value("booked"))
                 .andExpect(jsonPath("$.recordId").doesNotExist());
 
-        verify(genericRecordRuntimeService)
+        verify(runtimeApplicationFacade)
                 .changeStatus(
                         org.mockito.ArgumentMatchers.eq("travel-planner"),
                         org.mockito.ArgumentMatchers.eq("REC-002"),
@@ -172,7 +172,7 @@ class RuntimeTemplateControllerTest {
 
     @Test
     void updateRuntimeRecordReturnsPublicSafeResponse() throws Exception {
-        given(genericRecordRuntimeService.updateRecord(
+        given(runtimeApplicationFacade.updateRecord(
                 org.mockito.ArgumentMatchers.eq("travel-planner"),
                 org.mockito.ArgumentMatchers.eq("REC-002"),
                 org.mockito.ArgumentMatchers.any()
@@ -207,7 +207,7 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.fieldValues.name").value("Trip to Mendoza"))
                 .andExpect(jsonPath("$.recordId").doesNotExist());
 
-        verify(genericRecordRuntimeService)
+        verify(runtimeApplicationFacade)
                 .updateRecord(
                         org.mockito.ArgumentMatchers.eq("travel-planner"),
                         org.mockito.ArgumentMatchers.eq("REC-002"),
@@ -217,7 +217,7 @@ class RuntimeTemplateControllerTest {
 
     @Test
     void runtimeValidationErrorReturnsStructuredPayload() throws Exception {
-        given(genericRecordRuntimeService.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
+        given(runtimeApplicationFacade.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
                 .willThrow(new RuntimeApiException(
                         HttpStatus.BAD_REQUEST,
                         "runtime_required_field_missing",
@@ -244,7 +244,7 @@ class RuntimeTemplateControllerTest {
 
     @Test
     void runtimeRecordNotFoundReturnsStructuredPayload() throws Exception {
-        given(genericRecordRuntimeService.getRecord("travel-planner", "REC-404", "workspace-123", "module-456"))
+        given(runtimeApplicationFacade.getRecord("travel-planner", "REC-404", "workspace-123", "module-456"))
                 .willThrow(new RuntimeApiException(
                         HttpStatus.NOT_FOUND,
                         "runtime_record_not_found",
@@ -262,7 +262,7 @@ class RuntimeTemplateControllerTest {
 
     @Test
     void getRuntimeTimelineReturnsPublicSafeItems() throws Exception {
-        given(genericRecordRuntimeService.getTimeline(
+        given(runtimeApplicationFacade.getTimeline(
                 "travel-planner",
                 "REC-002",
                 "workspace-123",
@@ -293,13 +293,13 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.items[1].metadata.previousStatus").value("planned"))
                 .andExpect(jsonPath("$.items[0].id").doesNotExist());
 
-        verify(genericRecordRuntimeService)
+        verify(runtimeApplicationFacade)
                 .getTimeline("travel-planner", "REC-002", "workspace-123", "module-456");
     }
 
     @Test
     void addRuntimeNoteReturnsTimelineItem() throws Exception {
-        given(genericRecordRuntimeService.addNote(
+        given(runtimeApplicationFacade.addNote(
                 org.mockito.ArgumentMatchers.eq("travel-planner"),
                 org.mockito.ArgumentMatchers.eq("REC-002"),
                 org.mockito.ArgumentMatchers.any()
@@ -326,7 +326,7 @@ class RuntimeTemplateControllerTest {
                 .andExpect(jsonPath("$.message").value("Added note: Flight booked for June."))
                 .andExpect(jsonPath("$.id").doesNotExist());
 
-        verify(genericRecordRuntimeService)
+        verify(runtimeApplicationFacade)
                 .addNote(
                         org.mockito.ArgumentMatchers.eq("travel-planner"),
                         org.mockito.ArgumentMatchers.eq("REC-002"),
