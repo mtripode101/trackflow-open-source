@@ -20,7 +20,7 @@ import com.trackflow.bff.jobsearch.api.JobSearchController;
 import com.trackflow.bff.jobsearch.application.JobSearchBffService;
 import com.trackflow.bff.runtime.api.RuntimeRecordResponse;
 import com.trackflow.bff.runtime.api.RuntimeTemplateController;
-import com.trackflow.bff.runtime.application.RuntimeTemplateBffService;
+import com.trackflow.bff.runtime.application.RuntimeTemplateBffFacade;
 import com.trackflow.bff.template.api.TemplateAdminController;
 import com.trackflow.bff.template.api.TemplateDraftResponse;
 import com.trackflow.bff.template.application.TemplateAdminBffService;
@@ -73,7 +73,7 @@ class AuthControllerSecurityTest {
     private TemplateAdminBffService templateAdminBffService;
 
     @MockBean
-    private RuntimeTemplateBffService runtimeTemplateBffService;
+    private RuntimeTemplateBffFacade runtimeTemplateBffFacade;
 
     @Test
     void meWithValidTokenReturnsAuthenticatedIdentity() throws Exception {
@@ -135,7 +135,7 @@ class AuthControllerSecurityTest {
                                 """))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(runtimeTemplateBffService);
+        verifyNoInteractions(runtimeTemplateBffFacade);
     }
 
     @Test
@@ -143,7 +143,7 @@ class AuthControllerSecurityTest {
         mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records"))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(runtimeTemplateBffService);
+        verifyNoInteractions(runtimeTemplateBffFacade);
     }
 
     @Test
@@ -151,7 +151,7 @@ class AuthControllerSecurityTest {
         mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records/REC-123"))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(runtimeTemplateBffService);
+        verifyNoInteractions(runtimeTemplateBffFacade);
     }
 
     @Test
@@ -165,7 +165,7 @@ class AuthControllerSecurityTest {
                                 """))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(runtimeTemplateBffService);
+        verifyNoInteractions(runtimeTemplateBffFacade);
     }
 
     @Test
@@ -173,7 +173,7 @@ class AuthControllerSecurityTest {
         mockMvc.perform(get("/api/v1/runtime/templates/travel-planner/records/REC-123/timeline"))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(runtimeTemplateBffService);
+        verifyNoInteractions(runtimeTemplateBffFacade);
     }
 
     @Test
@@ -187,7 +187,7 @@ class AuthControllerSecurityTest {
                                 """))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(runtimeTemplateBffService);
+        verifyNoInteractions(runtimeTemplateBffFacade);
     }
 
     @Test
@@ -204,7 +204,7 @@ class AuthControllerSecurityTest {
                                 """))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(runtimeTemplateBffService);
+        verifyNoInteractions(runtimeTemplateBffFacade);
     }
 
     @Test
@@ -244,7 +244,7 @@ class AuthControllerSecurityTest {
 
     @Test
     void protectedRuntimeEndpointWithTokenReachesController() throws Exception {
-        given(runtimeTemplateBffService.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
+        given(runtimeTemplateBffFacade.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
                 .willReturn(new RuntimeRecordResponse(
                         "REC-123",
                         "travel-planner",
@@ -270,13 +270,13 @@ class AuthControllerSecurityTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.publicId").value("REC-123"));
 
-        verify(runtimeTemplateBffService)
+        verify(runtimeTemplateBffFacade)
                 .createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
     void protectedRuntimeListEndpointWithTokenReachesController() throws Exception {
-        given(runtimeTemplateBffService.listRecords("travel-planner"))
+        given(runtimeTemplateBffFacade.listRecords("travel-planner"))
                 .willReturn(new com.trackflow.bff.runtime.api.RuntimeRecordListResponse(List.of(
                         new RuntimeRecordResponse(
                                 "REC-123",
@@ -296,12 +296,12 @@ class AuthControllerSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.records[0].publicId").value("REC-123"));
 
-        verify(runtimeTemplateBffService).listRecords("travel-planner");
+        verify(runtimeTemplateBffFacade).listRecords("travel-planner");
     }
 
     @Test
     void protectedRuntimeDetailEndpointWithTokenReachesController() throws Exception {
-        given(runtimeTemplateBffService.getRecord("travel-planner", "REC-123"))
+        given(runtimeTemplateBffFacade.getRecord("travel-planner", "REC-123"))
                 .willReturn(new RuntimeRecordResponse(
                         "REC-123",
                         "travel-planner",
@@ -319,7 +319,7 @@ class AuthControllerSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.publicId").value("REC-123"));
 
-        verify(runtimeTemplateBffService).getRecord("travel-planner", "REC-123");
+        verify(runtimeTemplateBffFacade).getRecord("travel-planner", "REC-123");
     }
 
     @Test

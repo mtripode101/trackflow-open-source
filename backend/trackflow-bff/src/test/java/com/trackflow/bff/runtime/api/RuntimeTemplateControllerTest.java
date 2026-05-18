@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import com.trackflow.bff.api.ApiFieldErrorResponse;
 import com.trackflow.bff.runtime.application.RuntimeApiException;
-import com.trackflow.bff.runtime.application.RuntimeTemplateBffService;
+import com.trackflow.bff.runtime.application.RuntimeTemplateBffFacade;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -30,11 +30,11 @@ class RuntimeTemplateControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private RuntimeTemplateBffService runtimeTemplateBffService;
+    private RuntimeTemplateBffFacade runtimeTemplateBffFacade;
 
     @Test
     void getRecordReturnsPublicSafeRuntimeResponse() throws Exception {
-        given(runtimeTemplateBffService.getRecord("travel-planner", "REC-123"))
+        given(runtimeTemplateBffFacade.getRecord("travel-planner", "REC-123"))
                 .willReturn(new RuntimeRecordResponse(
                         "REC-123",
                         "travel-planner",
@@ -57,7 +57,7 @@ class RuntimeTemplateControllerTest {
 
     @Test
     void listRecordsReturnsPublicSafeRuntimeResponse() throws Exception {
-        given(runtimeTemplateBffService.listRecords("travel-planner"))
+        given(runtimeTemplateBffFacade.listRecords("travel-planner"))
                 .willReturn(new RuntimeRecordListResponse(List.of(
                         new RuntimeRecordResponse(
                                 "REC-123",
@@ -82,7 +82,7 @@ class RuntimeTemplateControllerTest {
 
     @Test
     void createRecordReturnsPublicSafeRuntimeResponse() throws Exception {
-        given(runtimeTemplateBffService.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
+        given(runtimeTemplateBffFacade.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
                 .willReturn(new RuntimeRecordResponse(
                         "REC-123",
                         "travel-planner",
@@ -116,7 +116,7 @@ class RuntimeTemplateControllerTest {
     }
     @Test
     void createRecordValidationErrorReturnsFieldErrors() throws Exception {
-        given(runtimeTemplateBffService.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
+        given(runtimeTemplateBffFacade.createRecord(org.mockito.ArgumentMatchers.eq("travel-planner"), org.mockito.ArgumentMatchers.any()))
                 .willThrow(new RuntimeApiException(
                         HttpStatus.BAD_REQUEST,
                         "runtime_required_field_missing",
@@ -140,7 +140,7 @@ class RuntimeTemplateControllerTest {
 
     @Test
     void changeStatusReturnsPublicSafeRuntimeResponse() throws Exception {
-        given(runtimeTemplateBffService.changeStatus(
+        given(runtimeTemplateBffFacade.changeStatus(
                 org.mockito.ArgumentMatchers.eq("travel-planner"),
                 org.mockito.ArgumentMatchers.eq("REC-123"),
                 org.mockito.ArgumentMatchers.any()
@@ -171,7 +171,7 @@ class RuntimeTemplateControllerTest {
 
     @Test
     void updateRecordReturnsPublicSafeRuntimeResponse() throws Exception {
-        given(runtimeTemplateBffService.updateRecord(
+        given(runtimeTemplateBffFacade.updateRecord(
                 org.mockito.ArgumentMatchers.eq("travel-planner"),
                 org.mockito.ArgumentMatchers.eq("REC-123"),
                 org.mockito.ArgumentMatchers.any()
@@ -205,7 +205,7 @@ class RuntimeTemplateControllerTest {
 
     @Test
     void getTimelineReturnsPublicSafeRuntimeItems() throws Exception {
-        given(runtimeTemplateBffService.getTimeline("travel-planner", "REC-123"))
+        given(runtimeTemplateBffFacade.getTimeline("travel-planner", "REC-123"))
                 .willReturn(new RuntimeTimelineResponse(List.of(
                         new RuntimeTimelineItemResponse(
                                 "runtime_record_created",
@@ -232,7 +232,7 @@ class RuntimeTemplateControllerTest {
 
     @Test
     void addNoteReturnsRuntimeTimelineItem() throws Exception {
-        given(runtimeTemplateBffService.addNote(
+        given(runtimeTemplateBffFacade.addNote(
                 org.mockito.ArgumentMatchers.eq("travel-planner"),
                 org.mockito.ArgumentMatchers.eq("REC-123"),
                 org.mockito.ArgumentMatchers.any()

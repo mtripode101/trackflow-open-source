@@ -1,6 +1,6 @@
 # Scripts
 
-This folder contains helper scripts for TrackFlow development and operations.
+This folder contains helper scripts for TrackFlow development, validation, and operations.
 
 ## Local Debug Helper
 
@@ -20,6 +20,21 @@ Local debug remains first-class:
 - backend via Maven/Spring Boot
 - BFF via Maven/Spring Boot
 - frontend via Vite/npm
+
+## Local Debug Smoke Validation
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\smoke-local-debug.ps1
+```
+
+Default checks:
+
+- local Postgres readiness through `docker-compose.local.yml`
+- backend health endpoint is `UP`
+- BFF health endpoint is `UP`
+- frontend responds with HTTP 200 on `http://localhost:5173/`
+
+Run this after starting local debug services manually.
 
 ## Dev Docker Smoke Validation
 
@@ -50,6 +65,21 @@ powershell -ExecutionPolicy Bypass -File .\scripts\smoke-dev-stack.ps1 `
   -Retries 12 `
   -RetryDelaySeconds 5
 ```
+
+## Facade Convention Check
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\check-facade-conventions.ps1
+```
+
+Checks that runtime facades follow the Sprint 13 convention:
+
+- backend facade interface exists
+- backend facade implementation service exists
+- BFF facade interface exists
+- BFF facade implementation service exists
+- implementations are Spring services
+- implementations are not controllers
 
 ## Prod-Like Operations Helpers
 

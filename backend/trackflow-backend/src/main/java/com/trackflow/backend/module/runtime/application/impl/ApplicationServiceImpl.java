@@ -1,14 +1,22 @@
 package com.trackflow.backend.module.runtime.application.impl;
 
+import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+
 import com.trackflow.backend.event.log.application.EventPublisher;
 import com.trackflow.backend.event.log.domain.DomainEventPayload;
+import com.trackflow.backend.module.runtime.api.ApplicationResponse;
+import com.trackflow.backend.module.runtime.api.CreateApplicationRequest;
+import com.trackflow.backend.module.runtime.api.RecordListItemResponse;
 import com.trackflow.backend.module.runtime.application.ApplicationService;
 import com.trackflow.backend.module.runtime.application.RecordQueryService;
 import com.trackflow.backend.module.runtime.application.TemplateContextResolver;
 import com.trackflow.backend.module.runtime.application.TemplateRuntimeContext;
-import com.trackflow.backend.module.runtime.api.ApplicationResponse;
-import com.trackflow.backend.module.runtime.api.CreateApplicationRequest;
-import com.trackflow.backend.module.runtime.api.RecordListItemResponse;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.AuditLogRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordEntity;
@@ -17,13 +25,8 @@ import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordFie
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordRepository;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordStatusEntity;
 import com.trackflow.backend.module.runtime.infrastructure.persistence.RecordStatusRepository;
+
 import jakarta.transaction.Transactional;
-import java.time.OffsetDateTime;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import org.springframework.stereotype.Service;
 
 /**
  * Default application service implementation for the seeded Job Search template.
@@ -55,7 +58,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         this.recordStatusRepository = recordStatusRepository;
         this.auditLogRepository = auditLogRepository;
         this.eventPublisher = eventPublisher;
-        this.templateContextResolver = templateContextResolver;
+        this.templateContextResolver = templateContextResolver;                 
         this.recordQueryService = recordQueryService;
     }
 

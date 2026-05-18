@@ -1,6 +1,6 @@
 package com.trackflow.bff.runtime.api;
 
-import com.trackflow.bff.runtime.application.RuntimeTemplateBffService;
+import com.trackflow.bff.runtime.application.RuntimeTemplateBffFacade;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
@@ -22,16 +22,16 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Runtime Templates")
 public class RuntimeTemplateController {
 
-    private final RuntimeTemplateBffService runtimeTemplateBffService;
+    private final RuntimeTemplateBffFacade runtimeTemplateBffFacade;
 
-    public RuntimeTemplateController(RuntimeTemplateBffService runtimeTemplateBffService) {
-        this.runtimeTemplateBffService = runtimeTemplateBffService;
+    public RuntimeTemplateController(RuntimeTemplateBffFacade runtimeTemplateBffFacade) {
+        this.runtimeTemplateBffFacade = runtimeTemplateBffFacade;
     }
 
     @GetMapping("/{templateId}/records")
     @Operation(summary = "List runtime records for an active template")
     public RuntimeRecordListResponse listRecords(@PathVariable String templateId) {
-        return runtimeTemplateBffService.listRecords(templateId);
+        return runtimeTemplateBffFacade.listRecords(templateId);
     }
 
     @GetMapping("/{templateId}/records/{publicId}")
@@ -40,7 +40,7 @@ public class RuntimeTemplateController {
             @PathVariable String templateId,
             @PathVariable String publicId
     ) {
-        return runtimeTemplateBffService.getRecord(templateId, publicId);
+        return runtimeTemplateBffFacade.getRecord(templateId, publicId);
     }
 
     @PostMapping("/{templateId}/records")
@@ -50,7 +50,7 @@ public class RuntimeTemplateController {
             @PathVariable String templateId,
             @RequestBody CreateRuntimeRecordRequest request
     ) {
-        return runtimeTemplateBffService.createRecord(templateId, request);
+        return runtimeTemplateBffFacade.createRecord(templateId, request);
     }
 
     @PostMapping("/{templateId}/records/{publicId}/status")
@@ -60,7 +60,7 @@ public class RuntimeTemplateController {
             @PathVariable String publicId,
             @RequestBody ChangeRuntimeRecordStatusRequest request
     ) {
-        return runtimeTemplateBffService.changeStatus(templateId, publicId, request);
+        return runtimeTemplateBffFacade.changeStatus(templateId, publicId, request);
     }
 
     @PutMapping("/{templateId}/records/{publicId}")
@@ -70,7 +70,7 @@ public class RuntimeTemplateController {
             @PathVariable String publicId,
             @RequestBody UpdateRuntimeRecordRequest request
     ) {
-        return runtimeTemplateBffService.updateRecord(templateId, publicId, request);
+        return runtimeTemplateBffFacade.updateRecord(templateId, publicId, request);
     }
 
     @GetMapping("/{templateId}/records/{publicId}/timeline")
@@ -79,7 +79,7 @@ public class RuntimeTemplateController {
             @PathVariable String templateId,
             @PathVariable String publicId
     ) {
-        return runtimeTemplateBffService.getTimeline(templateId, publicId);
+        return runtimeTemplateBffFacade.getTimeline(templateId, publicId);
     }
 
     @PostMapping("/{templateId}/records/{publicId}/notes")
@@ -90,6 +90,6 @@ public class RuntimeTemplateController {
             @PathVariable String publicId,
             @RequestBody CreateRuntimeNoteRequest request
     ) {
-        return runtimeTemplateBffService.addNote(templateId, publicId, request);
+        return runtimeTemplateBffFacade.addNote(templateId, publicId, request);
     }
 }
