@@ -3,40 +3,86 @@ name: trackflow-dev
 services:
   postgres:
     image: postgres:16
+    container_name: trackflow-postgres-dev
     environment:
-      POSTGRES_DB: ${DEV_POSTGRES_DB:-trackflow}
+      POSTGRES_DB: ${DEV_POSTGRES_DB:-trackflow_dev}
       POSTGRES_USER: ${DEV_POSTGRES_USER:-trackflow}
       POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:-trackflow}
     ports:
-      - "${DEV_POSTGRES_PORT:-5433}:5432"
+      - "${DEV_POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - trackflow_dev_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   backend:
-    build: ./backend/trackflow-backend
+    build:
+      context: ./backend/trackflow-backend
     environment:
       SPRING_PROFILES_ACTIVE: dev
       BACKEND_PORT: 8096
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
-      POSTGRES_DB: ${DEV_POSTGRES_DB:-trackflow}
+      POSTGRES_DB: ${DEV_POSTGRES_DB:-trackflow_dev}
       POSTGRES_USER: ${DEV_POSTGRES_USER:-trackflow}
       POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:-trackflow}
       JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     ports:
       - "${DEV_BACKEND_PORT:-8096}:8096"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8096/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   bff:
-    build: ./backend/trackflow-bff
+    build:
+      context: ./backend/trackflow-bff
     environment:
       SPRING_PROFILES_ACTIVE: dev
       BFF_PORT: 8095
       BACKEND_BASE_URL: http://backend:8096
-      FRONTEND_ALLOWED_ORIGIN: ${DEV_FRONTEND_ALLOWED_ORIGIN:-http://localhost:5173}
+      FRONTEND_ALLOWED_ORIGIN: ${DEV_FRONTEND_ALLOWED_ORIGIN:-http://localhost:5174}
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "${DEV_BFF_PORT:-8095}:8095"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8095/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  frontend:
+    build:
+      context: ./frontend/web-app
+      dockerfile: Dockerfile.dev
+    environment:
+      VITE_API_BASE_URL: ${DEV_VITE_API_BASE_URL:-http://localhost:8095}
+    depends_on:
+      bff:
+        condition: service_healthy
+    ports:
+      - "${DEV_FRONTEND_PORT:-5174}:5173"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5173/ >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  trackflow_dev_postgres_data:
 
 networks:
   default:
