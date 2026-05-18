@@ -24,7 +24,7 @@ Local debug remains first-class:
 ## Dev Docker Smoke Validation
 
 ```powershell
-.\scripts\smoke-dev-stack.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\smoke-dev-stack.ps1
 ```
 
 Default checks:
@@ -36,15 +36,19 @@ Default checks:
 - BFF service is running and health is `UP`
 - frontend responds with HTTP 200
 
+The script includes retry support for service startup timing.
+
 Optional parameters:
 
 ```powershell
-.\scripts\smoke-dev-stack.ps1 `
+powershell -ExecutionPolicy Bypass -File .\scripts\smoke-dev-stack.ps1 `
   -ComposeFile "docker-compose.dev.yml" `
   -EnvFile ".env.dev.example" `
   -BackendHealthUrl "http://localhost:8096/actuator/health" `
   -BffHealthUrl "http://localhost:8095/actuator/health" `
-  -FrontendUrl "http://localhost:5174/"
+  -FrontendUrl "http://localhost:5174/" `
+  -Retries 12 `
+  -RetryDelaySeconds 5
 ```
 
 ## Prod-Like Operations Helpers

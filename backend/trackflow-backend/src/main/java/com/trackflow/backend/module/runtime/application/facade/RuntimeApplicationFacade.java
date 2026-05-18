@@ -9,6 +9,14 @@ import com.trackflow.backend.module.runtime.api.GenericRuntimeTimelineItemRespon
 import com.trackflow.backend.module.runtime.api.UpdateGenericRuntimeRecordRequest;
 import java.util.List;
 
+/**
+ * Runtime application boundary used by API adapters/controllers.
+ *
+ * <p>The facade interface is the contract controllers depend on. Implementations should remain thin
+ * until real cross-service orchestration is required. This keeps the runtime API decoupled from
+ * service implementation details without introducing a workflow engine, relationship engine, or
+ * permissions model.</p>
+ */
 public interface RuntimeApplicationFacade {
 
     GenericRuntimeRecordResponse createRecord(String templateId, CreateGenericRuntimeRecordRequest request);

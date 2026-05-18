@@ -11,6 +11,13 @@ import com.trackflow.backend.module.runtime.application.GenericRecordRuntimeServ
 import java.util.List;
 import org.springframework.stereotype.Service;
 
+/**
+ * Default runtime facade implementation.
+ *
+ * <p>This service intentionally delegates to existing runtime application services. It is a stable
+ * controller-facing boundary, not a new orchestration engine. Keep this implementation thin until
+ * the runtime actually needs coordination across multiple application services.</p>
+ */
 @Service
 public class DefaultRuntimeApplicationFacade implements RuntimeApplicationFacade {
 

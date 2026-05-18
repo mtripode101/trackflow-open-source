@@ -4,7 +4,9 @@ param (
     [string] $BackendHealthUrl = "http://localhost:8096/actuator/health",
     [string] $BffHealthUrl = "http://localhost:8095/actuator/health",
     [string] $FrontendUrl = "http://localhost:5174/",
-    [int] $TimeoutSeconds = 10
+    [int] $TimeoutSeconds = 10,
+    [int] $Retries = 12,
+    [int] $RetryDelaySeconds = 5
 )
 
 Set-StrictMode -Version Latest
@@ -33,6 +35,37 @@ function Invoke-CheckedNative {
     }
 }
 
+function Convert-ResponseContentToString {
+    param ($Content)
+
+    if ($Content -is [byte[]]) {
+        return [System.Text.Encoding]::UTF8.GetString($Content)
+    }
+
+    return [string] $Content
+}
+
+function Invoke-WithRetry {
+    param (
+        [string] $Description,
+        [scriptblock] $Action
+    )
+
+    for ($attempt = 1; $attempt -le $Retries; $attempt++) {
+        try {
+            & $Action
+            return
+        } catch {
+            if ($attempt -eq $Retries) {
+                throw "$Description failed after $Retries attempts. Last error: $($_.Exception.Message)"
+            }
+
+            Write-Host "$Description not ready yet. Attempt $attempt/$Retries failed; retrying in ${RetryDelaySeconds}s..."
+            Start-Sleep -Seconds $RetryDelaySeconds
+        }
+    }
+}
+
 function Assert-ServiceRunning {
     param (
         [string[]] $RunningServices,
@@ -52,12 +85,16 @@ function Assert-HealthEndpoint {
         [string] $Url
     )
 
-    $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec $TimeoutSeconds
-    if ($response.StatusCode -ne 200 -or $response.Content -notmatch '"status"\s*:\s*"UP"') {
-        throw "$Name health check failed at $Url. Response: $($response.Content)"
-    }
+    Invoke-WithRetry "$Name health check" {
+        $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec $TimeoutSeconds
+        $content = Convert-ResponseContentToString $response.Content
 
-    Write-Host "$Name health: UP"
+        if ($response.StatusCode -ne 200 -or $content -notmatch '"status"\s*:\s*"UP"') {
+            throw "$Name health check failed at $Url. Response: $content"
+        }
+
+        Write-Host "$Name health: UP"
+    }
 }
 
 function Assert-HttpOk {
@@ -66,12 +103,15 @@ function Assert-HttpOk {
         [string] $Url
     )
 
-    $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec $TimeoutSeconds
-    if ($response.StatusCode -ne 200) {
-        throw "$Name smoke check failed at $Url with status $($response.StatusCode)."
-    }
+    Invoke-WithRetry "$Name availability check" {
+        $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec $TimeoutSeconds
 
-    Write-Host "$Name responded with HTTP 200"
+        if ($response.StatusCode -ne 200) {
+            throw "$Name smoke check failed at $Url with status $($response.StatusCode)."
+        }
+
+        Write-Host "$Name responded with HTTP 200"
+    }
 }
 
 $composePath = Resolve-RepoPath $ComposeFile
