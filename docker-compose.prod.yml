@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${PROD_POSTGRES_USER:-trackflow}
       POSTGRES_PASSWORD: ${PROD_POSTGRES_PASSWORD:?PROD_POSTGRES_PASSWORD must be set}
     ports:
-      - "${PROD_POSTGRES_PORT:-65433}:5432"
+      - "127.0.0.1:${PROD_POSTGRES_PORT:-65433}:5432"
     volumes:
       - trackflow_prod_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -32,7 +32,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "${PROD_BACKEND_PORT:-8296}:8096"
+      - "127.0.0.1:${PROD_BACKEND_PORT:-8296}:8096"
 
   bff:
     build: ./backend/trackflow-bff

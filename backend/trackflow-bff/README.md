@@ -1,104 +1,35 @@
-# trackflow-bff
+# TrackFlow BFF
 
-This project contains the frontend-facing BFF for TrackFlow MVP.
+The Java 21 / Spring Boot BFF is the browser-facing API boundary for TrackFlow. It authenticates users with JWT bearer tokens, resolves user runtime context and adapts the generic backend runtime to client-facing APIs.
 
-## Responsibilities
+## Implemented capabilities
 
-- receive frontend requests
-- inject MVP user context
-- create correlation ids
-- call the backend
-- expose Job Search-friendly APIs
-- expose MVP status options
-- validate unsupported Job Search statuses before calling the backend
-- shape clearer JSON error responses for the frontend
+- Registration, login and authenticated `/api/v1/auth/me`.
+- Job Search application records, status changes, notes and timelines.
+- Template catalog, draft administration, validation and publication.
+- Generic template-driven record listing, creation, editing, status transitions and timelines.
+- Request validation, structured errors and frontend CORS configuration.
 
-## Current Status
+**Authentication is implemented**, but deeper authorization and object-ownership isolation must be reviewed before public multi-tenant deployment. Backend internal APIs remain outside this JWT boundary and must be network-restricted.
 
-Implemented:
+## Run locally
 
-- create application
-- list applications
-- change application status
-- add application note
-- read application timeline
-- status options endpoint
-- invalid status validation
-- BFF-level error response shape
+Requirements: Java 21; the backend and PostgreSQL must already be running. From `backend/trackflow-bff`:
 
-Not implemented yet:
-
-- authentication
-- full template-driven status configuration
-
-## Requirements
-
-- Java 21
-- Maven 3.9+
-- `trackflow-backend` running locally or reachable through the configured backend URL
-
-## Compile
-
-```powershell
-.\mvnw clean compile
+```sh
+TRACKFLOW_JWT_SECRET="$(openssl rand -hex 32)" BACKEND_BASE_URL=http://localhost:8096 sh ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-## Run
+Test:
 
-### Local profile
-
-```powershell
-.\mvnw spring-boot:run "-Dspring-boot.run.profiles=local"
+```sh
+TRACKFLOW_JWT_SECRET="$(openssl rand -hex 32)" sh ./mvnw test
 ```
 
-### Package
+Windows PowerShell uses `mvnw.cmd` and `$env:TRACKFLOW_JWT_SECRET` instead. The secret must be independently generated and kept out of Git; never reuse examples in a public environment.
 
-```powershell
-.\mvnw clean package
-```
+Default BFF URL: `http://localhost:8095`. Swagger UI (local only): `http://localhost:8095/swagger-ui/index.html`.
 
-### Run packaged jar
+## Architecture and limitations
 
-```powershell
-java -jar target/trackflow-bff-0.0.1-SNAPSHOT.jar
-```
-
-## Configuration
-
-Default local backend URL:
-
-```text
-http://localhost:8096
-```
-
-You can override it with:
-
-```text
-BACKEND_BASE_URL
-```
-
-## API Docs
-
-Swagger UI:
-
-```text
-http://localhost:8095/swagger-ui/index.html
-```
-
-## Public Endpoints
-
-```text
-GET  http://localhost:8095/api/v1/job-search/applications
-POST http://localhost:8095/api/v1/job-search/applications
-GET  http://localhost:8095/api/v1/job-search/status-options
-POST http://localhost:8095/api/v1/job-search/applications/{applicationId}/status-changes
-POST http://localhost:8095/api/v1/job-search/applications/{applicationId}/notes
-GET  http://localhost:8095/api/v1/job-search/applications/{applicationId}/timeline
-```
-
-## Notes
-
-- The BFF is the frontend entry point for the MVP.
-- The frontend should not call backend internal endpoints directly.
-- The BFF keeps Job Search product language at the edge while the backend stays runtime-oriented.
-- Kafka, Kubernetes, and a separate event service are not part of the MVP implementation.
+The frontend communicates with the BFF; the BFF calls the private backend over internal HTTP. See [architecture](../../docs/architecture.md) and the [root quick start](../../README.md). This is an MVP, not a production-hardened gateway.
