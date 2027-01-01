@@ -1,6 +1,6 @@
 package com.trackflow.backend.module.runtime.api;
 
-import com.trackflow.backend.module.runtime.application.ApplicationService;
+import com.trackflow.backend.module.runtime.application.facade.ApplicationFacade;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -22,17 +22,17 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Job Search Applications")
 public class ApplicationController {
 
-    private final ApplicationService applicationService;
+    private final ApplicationFacade applicationFacade;
 
-    public ApplicationController(ApplicationService applicationService) {
-        this.applicationService = applicationService;
+    public ApplicationController(ApplicationFacade applicationFacade) {
+        this.applicationFacade = applicationFacade;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a new application record")
     public ApplicationResponse createApplication(@Valid @RequestBody CreateApplicationRequest request) {
-        return applicationService.createApplication(request);
+        return applicationFacade.createApplication(request);
     }
 
     @GetMapping
@@ -41,6 +41,6 @@ public class ApplicationController {
             @RequestParam String workspaceId,
             @RequestParam String moduleInstanceId
     ) {
-        return applicationService.listApplications(workspaceId, moduleInstanceId);
+        return applicationFacade.listApplications(workspaceId, moduleInstanceId);
     }
 }

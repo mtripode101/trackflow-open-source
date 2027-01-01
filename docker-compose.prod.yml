@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${PROD_POSTGRES_DB:-trackflow_prod}
       POSTGRES_USER: ${PROD_POSTGRES_USER:-trackflow}
-      POSTGRES_PASSWORD: ${PROD_POSTGRES_PASSWORD:-change-me}
+      POSTGRES_PASSWORD: ${PROD_POSTGRES_PASSWORD:?PROD_POSTGRES_PASSWORD must be set}
     ports:
       - "${PROD_POSTGRES_PORT:-65433}:5432"
     volumes:
@@ -26,7 +26,7 @@ services:
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${PROD_POSTGRES_DB:-trackflow_prod}
       POSTGRES_USER: ${PROD_POSTGRES_USER:-trackflow}
-      POSTGRES_PASSWORD: ${PROD_POSTGRES_PASSWORD:-change-me}
+      POSTGRES_PASSWORD: ${PROD_POSTGRES_PASSWORD:?PROD_POSTGRES_PASSWORD must be set}
       JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
     depends_on:
       postgres:
@@ -41,6 +41,7 @@ services:
       BFF_PORT: 8095
       BACKEND_BASE_URL: http://backend:8096
       FRONTEND_ALLOWED_ORIGIN: ${PROD_FRONTEND_ALLOWED_ORIGIN:-http://localhost:5173}
+      TRACKFLOW_JWT_SECRET: ${TRACKFLOW_JWT_SECRET:?TRACKFLOW_JWT_SECRET must be set}
     depends_on:
       - backend
     ports:

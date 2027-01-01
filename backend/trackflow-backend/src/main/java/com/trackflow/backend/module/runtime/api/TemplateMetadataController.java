@@ -1,7 +1,7 @@
 package com.trackflow.backend.module.runtime.api;
 
 import com.trackflow.backend.module.runtime.application.TemplateMetadata;
-import com.trackflow.backend.module.runtime.application.TemplateMetadataService;
+import com.trackflow.backend.module.runtime.application.facade.TemplateMetadataFacade;
 import com.trackflow.backend.module.runtime.application.TemplateSummary;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,16 +19,16 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Runtime Templates")
 public class TemplateMetadataController {
 
-    private final TemplateMetadataService templateMetadataService;
+    private final TemplateMetadataFacade templateMetadataFacade;
 
-    public TemplateMetadataController(TemplateMetadataService templateMetadataService) {
-        this.templateMetadataService = templateMetadataService;
+    public TemplateMetadataController(TemplateMetadataFacade templateMetadataFacade) {
+        this.templateMetadataFacade = templateMetadataFacade;
     }
 
     @GetMapping
     @Operation(summary = "List active runtime templates")
     public List<TemplateSummaryResponse> listTemplates() {
-        List<TemplateSummary> templates = templateMetadataService.listActiveTemplates();
+        List<TemplateSummary> templates = templateMetadataFacade.listTemplates();
 
         return templates.stream()
                 .map(template -> new TemplateSummaryResponse(
@@ -43,7 +43,7 @@ public class TemplateMetadataController {
     @GetMapping("/{templateId}")
     @Operation(summary = "Get metadata for one seeded runtime template")
     public TemplateResponse getTemplate(@PathVariable String templateId) {
-        TemplateMetadata template = templateMetadataService.getTemplate(templateId);
+        TemplateMetadata template = templateMetadataFacade.getTemplate(templateId);
 
         return new TemplateResponse(
                 template.templateId(),

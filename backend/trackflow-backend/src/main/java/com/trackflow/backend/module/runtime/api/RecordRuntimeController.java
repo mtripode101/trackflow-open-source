@@ -1,9 +1,6 @@
 package com.trackflow.backend.module.runtime.api;
 
-import com.trackflow.backend.module.runtime.application.RecordNoteService;
-import com.trackflow.backend.module.runtime.application.RecordQueryService;
-import com.trackflow.backend.module.runtime.application.RecordStatusService;
-import com.trackflow.backend.module.runtime.application.RecordTimelineService;
+import com.trackflow.backend.module.runtime.application.facade.RecordRuntimeFacade;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -26,21 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Runtime Records")
 public class RecordRuntimeController {
 
-    private final RecordStatusService recordStatusService;
-    private final RecordNoteService recordNoteService;
-    private final RecordTimelineService recordTimelineService;
-    private final RecordQueryService recordQueryService;
+    private final RecordRuntimeFacade recordRuntimeFacade;
 
-    public RecordRuntimeController(
-            RecordStatusService recordStatusService,
-            RecordNoteService recordNoteService,
-            RecordTimelineService recordTimelineService,
-            RecordQueryService recordQueryService
-    ) {
-        this.recordStatusService = recordStatusService;
-        this.recordNoteService = recordNoteService;
-        this.recordTimelineService = recordTimelineService;
-        this.recordQueryService = recordQueryService;
+    public RecordRuntimeController(RecordRuntimeFacade recordRuntimeFacade) {
+        this.recordRuntimeFacade = recordRuntimeFacade;
     }
 
     @GetMapping
@@ -50,7 +36,7 @@ public class RecordRuntimeController {
             @RequestParam String moduleInstanceId,
             @RequestParam String recordType
     ) {
-        return recordQueryService.listRecords(workspaceId, moduleInstanceId, recordType);
+        return recordRuntimeFacade.listRecords(workspaceId, moduleInstanceId, recordType);
     }
 
     @PostMapping("/{recordId}/status-changes")
@@ -60,7 +46,7 @@ public class RecordRuntimeController {
             @PathVariable String recordId,
             @Valid @RequestBody ChangeRecordStatusRequest request
     ) {
-        return recordStatusService.changeStatus(recordId, request);
+        return recordRuntimeFacade.changeStatus(recordId, request);
     }
 
     @PostMapping("/{recordId}/notes")
@@ -70,7 +56,7 @@ public class RecordRuntimeController {
             @PathVariable String recordId,
             @Valid @RequestBody CreateNoteRequest request
     ) {
-        return recordNoteService.addNote(recordId, request);
+        return recordRuntimeFacade.addNote(recordId, request);
     }
 
     @GetMapping("/{recordId}/timeline")
@@ -80,6 +66,6 @@ public class RecordRuntimeController {
             @RequestParam String workspaceId,
             @RequestParam String moduleInstanceId
     ) {
-        return recordTimelineService.getTimeline(recordId, workspaceId, moduleInstanceId);
+        return recordRuntimeFacade.getTimeline(recordId, workspaceId, moduleInstanceId);
     }
 }

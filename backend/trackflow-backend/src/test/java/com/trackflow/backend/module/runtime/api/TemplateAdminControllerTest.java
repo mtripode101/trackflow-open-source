@@ -7,8 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.trackflow.backend.module.runtime.application.TemplateDraftService;
-import com.trackflow.backend.module.runtime.application.TemplatePublicationService;
+import com.trackflow.backend.module.runtime.application.facade.TemplateAdminFacade;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,14 +23,11 @@ class TemplateAdminControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private TemplateDraftService templateDraftService;
-
-    @MockBean
-    private TemplatePublicationService templatePublicationService;
+    private TemplateAdminFacade templateAdminFacade;
 
     @Test
     void createDraftReturnsDraftTemplateDetail() throws Exception {
-        given(templateDraftService.createDraft(org.mockito.ArgumentMatchers.any()))
+        given(templateAdminFacade.createDraft(org.mockito.ArgumentMatchers.any()))
                 .willReturn(new TemplateDraftResponse(
                         "reading-list",
                         1,
@@ -80,7 +76,7 @@ class TemplateAdminControllerTest {
 
     @Test
     void getDraftReturnsDraftTemplateDetail() throws Exception {
-        given(templateDraftService.getDraft("reading-list"))
+        given(templateAdminFacade.getDraft("reading-list"))
                 .willReturn(new TemplateDraftResponse(
                         "reading-list",
                         1,
@@ -103,7 +99,7 @@ class TemplateAdminControllerTest {
 
     @Test
     void validateDraftReturnsStructuredValidationResult() throws Exception {
-        given(templatePublicationService.validateDraftForPublication("reading-list"))
+        given(templateAdminFacade.validateDraft("reading-list"))
                 .willReturn(new TemplateValidationResultResponse(
                         false,
                         List.of(new TemplateValidationErrorResponse(
@@ -122,7 +118,7 @@ class TemplateAdminControllerTest {
 
     @Test
     void updateDraftReturnsUpdatedDraftTemplateDetail() throws Exception {
-        given(templateDraftService.updateDraft(org.mockito.ArgumentMatchers.eq("reading-list"), org.mockito.ArgumentMatchers.any()))
+        given(templateAdminFacade.updateDraft(org.mockito.ArgumentMatchers.eq("reading-list"), org.mockito.ArgumentMatchers.any()))
                 .willReturn(new TemplateDraftResponse(
                         "reading-list",
                         1,
@@ -170,7 +166,7 @@ class TemplateAdminControllerTest {
 
     @Test
     void publishDraftReturnsBadRequestWhenValidationFails() throws Exception {
-        given(templatePublicationService.publishDraft("reading-list"))
+        given(templateAdminFacade.publishDraft("reading-list"))
                 .willReturn(new TemplatePublicationResponse(
                         false,
                         new TemplateValidationResultResponse(
@@ -193,7 +189,7 @@ class TemplateAdminControllerTest {
 
     @Test
     void publishDraftReturnsPublishedTemplateOnSuccess() throws Exception {
-        given(templatePublicationService.publishDraft("reading-list"))
+        given(templateAdminFacade.publishDraft("reading-list"))
                 .willReturn(new TemplatePublicationResponse(
                         true,
                         new TemplateValidationResultResponse(true, List.of()),

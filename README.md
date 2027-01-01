@@ -44,17 +44,20 @@ Implemented now:
 - BFF validation and clearer error responses
 - internal event storage without Kafka
 
-Not implemented yet:
+Also implemented:
 
-- authentication
-- advanced template logic
-- full template-driven status configuration
-- frontend automated tests
+- authentication and protected frontend routes
+- template administration and runtime functionality
+- frontend automated tests using Vitest
+
+Ongoing work:
+
+- advanced template logic and full template-driven status configuration
 
 ## Current Architecture
 
 - The backend remains a generic runtime-oriented Spring Boot application.
-- The BFF exposes Job Search-friendly APIs and injects the fixed MVP context.
+- The BFF exposes client-facing APIs and mediates access to the backend.
 - The frontend is a React/Vite app and communicates only with the BFF.
 - The MVP timeline is hybrid: domain events describe business actions, while note content comes from the notes table.
 - Kafka, Kubernetes, and a separate event service are not part of the MVP implementation.
@@ -88,6 +91,7 @@ cd backend/trackflow-bff
 $env:BFF_PORT='8095'
 $env:BACKEND_BASE_URL='http://localhost:8096'
 $env:FRONTEND_ALLOWED_ORIGIN='http://localhost:5173'
+$env:TRACKFLOW_JWT_SECRET='<replace-with-a-unique-random-secret>'
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
@@ -98,6 +102,15 @@ cd frontend/web-app
 npm install
 npm run dev
 ```
+
+## Configuration and Security
+
+Requirements include Java 21, Node.js, Docker and Docker Compose.
+The Quick Start above uses Windows PowerShell syntax. On macOS/Linux, use shell environment variables and `./mvnw` instead of `./mvnw.cmd`.
+
+`TRACKFLOW_JWT_SECRET` is required to start the BFF. Generate a unique cryptographically random secret; for example, run `openssl rand -hex 32` locally. Never commit the generated value.
+
+For production Docker Compose, set both `PROD_POSTGRES_PASSWORD` and `TRACKFLOW_JWT_SECRET` through a secure external configuration mechanism. The production configuration has no fallback passwords or JWT signing keys. Local PostgreSQL example credentials are for development only and must never be reused in production.
 
 ## First Endpoint
 
@@ -111,3 +124,7 @@ POST http://localhost:8095/api/v1/job-search/applications/{applicationId}/status
 POST http://localhost:8095/api/v1/job-search/applications/{applicationId}/notes
 GET  http://localhost:8095/api/v1/job-search/applications/{applicationId}/timeline
 ```
+
+## License
+
+This project is distributed under the MIT License. See [LICENSE](LICENSE) for details.

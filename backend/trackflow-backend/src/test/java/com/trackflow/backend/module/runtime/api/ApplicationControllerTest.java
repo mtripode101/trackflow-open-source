@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.trackflow.backend.module.runtime.application.ApplicationService;
+import com.trackflow.backend.module.runtime.application.facade.ApplicationFacade;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -27,11 +27,11 @@ class ApplicationControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private ApplicationService applicationService;
+    private ApplicationFacade applicationFacade;
 
     @Test
     void createApplicationReturnsCreatedResponse() throws Exception {
-        given(applicationService.createApplication(org.mockito.ArgumentMatchers.any()))
+        given(applicationFacade.createApplication(org.mockito.ArgumentMatchers.any()))
                 .willReturn(new ApplicationResponse(
                         "app-001",
                         "APP-001",
@@ -61,7 +61,7 @@ class ApplicationControllerTest {
                 .andExpect(jsonPath("$.publicId").value("APP-001"))
                 .andExpect(jsonPath("$.status").value("saved"));
 
-        verify(applicationService).createApplication(org.mockito.ArgumentMatchers.any(CreateApplicationRequest.class));
+        verify(applicationFacade).createApplication(org.mockito.ArgumentMatchers.any(CreateApplicationRequest.class));
     }
 
     @Test
@@ -79,12 +79,12 @@ class ApplicationControllerTest {
                                 """))
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(applicationService);
+        verifyNoInteractions(applicationFacade);
     }
 
     @Test
     void listApplicationsReturnsRecordItems() throws Exception {
-        given(applicationService.listApplications("ws-001", "mod-001"))
+        given(applicationFacade.listApplications("ws-001", "mod-001"))
                 .willReturn(List.of(new RecordListItemResponse(
                         "app-001",
                         "APP-001",
@@ -104,6 +104,6 @@ class ApplicationControllerTest {
                 .andExpect(jsonPath("$[0].status").value("saved"))
                 .andExpect(jsonPath("$[0].fields.company").value("Acme"));
 
-        verify(applicationService).listApplications("ws-001", "mod-001");
+        verify(applicationFacade).listApplications("ws-001", "mod-001");
     }
 }

@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.trackflow.backend.module.runtime.application.TemplateFieldMetadata;
 import com.trackflow.backend.module.runtime.application.TemplateMetadata;
-import com.trackflow.backend.module.runtime.application.TemplateMetadataService;
+import com.trackflow.backend.module.runtime.application.facade.TemplateMetadataFacade;
 import com.trackflow.backend.module.runtime.application.TemplateSummary;
 import com.trackflow.backend.module.runtime.application.TemplateStatusMetadata;
 import java.util.List;
@@ -24,11 +24,11 @@ class TemplateMetadataControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private TemplateMetadataService templateMetadataService;
+    private TemplateMetadataFacade templateMetadataFacade;
 
     @Test
     void listTemplatesReturnsPublicSafeActiveTemplateSummaries() throws Exception {
-        given(templateMetadataService.listActiveTemplates())
+        given(templateMetadataFacade.listTemplates())
                 .willReturn(List.of(
                         new TemplateSummary(
                                 "job-search",
@@ -58,7 +58,7 @@ class TemplateMetadataControllerTest {
 
     @Test
     void getTemplateReturnsSeededMetadata() throws Exception {
-        given(templateMetadataService.getTemplate("job-search"))
+        given(templateMetadataFacade.getTemplate("job-search"))
                 .willReturn(new TemplateMetadata(
                         "job-search",
                         1,
@@ -77,7 +77,7 @@ class TemplateMetadataControllerTest {
 
     @Test
     void getTemplateReturnsProjectTrackerMetadata() throws Exception {
-        given(templateMetadataService.getTemplate("project-tracker"))
+        given(templateMetadataFacade.getTemplate("project-tracker"))
                 .willReturn(new TemplateMetadata(
                                 "project-tracker",
                                 1,
@@ -106,7 +106,7 @@ class TemplateMetadataControllerTest {
 
     @Test
     void getTemplateReturnsSelectOptionsWhenPresent() throws Exception {
-        given(templateMetadataService.getTemplate("travel-planner"))
+        given(templateMetadataFacade.getTemplate("travel-planner"))
                 .willReturn(new TemplateMetadata(
                         "travel-planner",
                         1,

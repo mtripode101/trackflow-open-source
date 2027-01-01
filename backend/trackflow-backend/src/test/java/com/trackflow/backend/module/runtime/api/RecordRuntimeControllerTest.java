@@ -6,10 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.trackflow.backend.module.runtime.application.RecordNoteService;
-import com.trackflow.backend.module.runtime.application.RecordQueryService;
-import com.trackflow.backend.module.runtime.application.RecordStatusService;
-import com.trackflow.backend.module.runtime.application.RecordTimelineService;
+import com.trackflow.backend.module.runtime.application.facade.RecordRuntimeFacade;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -25,24 +22,17 @@ import static org.mockito.BDDMockito.given;
 @WebMvcTest(RecordRuntimeController.class)
 class RecordRuntimeControllerTest {
 
+    @MockBean
+    private RecordRuntimeFacade recordRuntimeFacade;
+
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
-    private RecordStatusService recordStatusService;
 
-    @MockBean
-    private RecordNoteService recordNoteService;
-
-    @MockBean
-    private RecordTimelineService recordTimelineService;
-
-    @MockBean
-    private RecordQueryService recordQueryService;
 
     @Test
     void listRecordsReturnsGenericRuntimeList() throws Exception {
-        given(recordQueryService.listRecords("ws-001", "mod-001", "application"))
+        given(recordRuntimeFacade.listRecords("ws-001", "mod-001", "application"))
                 .willReturn(List.of(new RecordListItemResponse(
                         "app-001",
                         "APP-001",
@@ -62,12 +52,12 @@ class RecordRuntimeControllerTest {
                 .andExpect(jsonPath("$[0].recordId").value("app-001"))
                 .andExpect(jsonPath("$[0].fields.company").value("Acme"));
 
-        verify(recordQueryService).listRecords("ws-001", "mod-001", "application");
+        verify(recordRuntimeFacade).listRecords("ws-001", "mod-001", "application");
     }
 
     @Test
     void changeStatusReturnsCreatedResponse() throws Exception {
-        given(recordStatusService.changeStatus(org.mockito.ArgumentMatchers.eq("app-001"), org.mockito.ArgumentMatchers.any()))
+        given(recordRuntimeFacade.changeStatus(org.mockito.ArgumentMatchers.eq("app-001"), org.mockito.ArgumentMatchers.any()))
                 .willReturn(new RecordStatusResponse(
                         "app-001",
                         "application",
@@ -93,7 +83,7 @@ class RecordRuntimeControllerTest {
 
     @Test
     void addNoteReturnsCreatedResponse() throws Exception {
-        given(recordNoteService.addNote(org.mockito.ArgumentMatchers.eq("app-001"), org.mockito.ArgumentMatchers.any()))
+        given(recordRuntimeFacade.addNote(org.mockito.ArgumentMatchers.eq("app-001"), org.mockito.ArgumentMatchers.any()))
                 .willReturn(new NoteResponse(
                         "note-001",
                         "app-001",
@@ -119,7 +109,7 @@ class RecordRuntimeControllerTest {
 
     @Test
     void getTimelineReturnsMergedEntries() throws Exception {
-        given(recordTimelineService.getTimeline("app-001", "ws-001", "mod-001"))
+        given(recordRuntimeFacade.getTimeline("app-001", "ws-001", "mod-001"))
                 .willReturn(List.of(new TimelineEntryResponse(
                         "evt-001",
                         "application.created",
