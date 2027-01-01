@@ -1,130 +1,110 @@
 # TrackFlow
 
-TrackFlow is a modular personal process tracking platform.
+[![CI](https://github.com/mtripode101/trackflow-open-source/actions/workflows/ci.yml/badge.svg)](https://github.com/mtripode101/trackflow-open-source/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-This repository contains the TrackFlow MVP implementation:
+**A modular, template-driven process tracking platform.** TrackFlow models different workflows with reusable templates, configurable fields and statuses, versioned template definitions, runtime records, notes, and activity timelines. Job-search tracking is the first concrete use case—not the boundary of the underlying runtime.
 
-- `frontend/web-app`
-- `backend/trackflow-bff`
-- `backend/trackflow-backend`
-- `database`
-- `scripts`
-- `docs`
-- `agents`
+This repository contains an **MVP / work in progress**, not a production-hosted service or a finished multi-tenant SaaS product.
 
-The current MVP flow supports:
+## What you can inspect
 
-`Create application -> list applications -> change status -> add note -> view timeline`
+- **Generic runtime:** create, list, view and edit records associated with an active template; update statuses, add notes, and inspect timelines.
+- **Template lifecycle:** draft templates, edit fields/statuses, validate, and publish a template version.
+- **Authentication:** user registration/login, JWT-protected BFF application routes, and persisted user runtime contexts.
+- **Persistence and auditability:** PostgreSQL, Flyway migrations, record status history, audit logs, and internal domain-event persistence.
+- **Automated validation:** Java tests, frontend component/API tests, and a GitHub Actions CI pipeline for backend, BFF, and frontend.
 
-## Project Guides
+## Architecture
 
-Detailed setup and run instructions are available in:
-
-- `backend/README.md`
-- `backend/trackflow-backend/README.md`
-- `backend/trackflow-bff/README.md`
-- `frontend/README.md`
-- `frontend/web-app/README.md`
-- `database/README.md`
-- `scripts/README.md`
-
-## Current Scope
-
-Implemented now:
-
-- repository structure
-- BFF and backend baseline
-- PostgreSQL and Flyway setup
-- create application
-- list applications
-- change status
-- add note
-- view timeline
-- BFF status options
-- BFF validation and clearer error responses
-- internal event storage without Kafka
-
-Also implemented:
-
-- authentication and protected frontend routes
-- template administration and runtime functionality
-- frontend automated tests using Vitest
-
-Ongoing work:
-
-- advanced template logic and full template-driven status configuration
-
-## Current Architecture
-
-- The backend remains a generic runtime-oriented Spring Boot application.
-- The BFF exposes client-facing APIs and mediates access to the backend.
-- The frontend is a React/Vite app and communicates only with the BFF.
-- The MVP timeline is hybrid: domain events describe business actions, while note content comes from the notes table.
-- Kafka, Kubernetes, and a separate event service are not part of the MVP implementation.
-
-## Quick Start
-
-1. Copy `.env.example` into `.env` if you want a local environment file.
-2. Start PostgreSQL:
-
-```powershell
-docker compose -f docker-compose.local.yml up -d
+```text
+React + TypeScript + Vite
+          |
+          | HTTP / JWT
+          v
+Spring Boot BFF (client-facing APIs, auth, context)
+          |
+          | HTTP / internal APIs
+          v
+Spring Boot backend (templates, runtime, validation, audit/events)
+          |
+          v
+PostgreSQL (Flyway-managed schemas)
 ```
 
-3. Start the backend:
+The frontend calls the BFF, not the backend's internal APIs. The backend currently persists domain events in PostgreSQL; Kafka, Kubernetes and separate microservices are **not** part of this MVP.
 
-```powershell
+Read [Architecture and engineering decisions](docs/architecture.md) for responsibilities, trade-offs and limitations.
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| `frontend/web-app` | React, TypeScript, Vite, TanStack Query, Vitest |
+| `backend/trackflow-bff` | Spring Boot API gateway/BFF, JWT and client-facing application logic |
+| `backend/trackflow-backend` | Template lifecycle, generic runtime, persistence, audit/events |
+| `database` | Database guidance; migrations are in the backend resources |
+| `scripts` | Local/PowerShell tooling and smoke-test helpers |
+| `docs` | Architecture, development and implementation notes |
+| `.github/workflows/ci.yml` | Backend, BFF and frontend checks |
+
+## Quick start — macOS / Linux
+
+Requirements: **Java 21**, **Node.js 22+**, **npm**, **Docker with Compose**, and **OpenSSL**. Commands assume a POSIX shell and start processes in separate terminals from the repository root. Local database credentials below are examples **for development only**.
+
+**1. Start PostgreSQL:**
+
+```sh
+docker compose -f docker-compose.local.yml up -d postgres
+```
+
+**2. Start the backend** (terminal 1):
+
+```sh
 cd backend/trackflow-backend
-$env:BACKEND_PORT='8096'
-$env:POSTGRES_PORT='5433'
-$env:POSTGRES_DB='trackflow'
-$env:POSTGRES_USER='trackflow'
-$env:POSTGRES_PASSWORD='trackflow'
-$env:JAVA_TOOL_OPTIONS='-Duser.timezone=UTC'
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+POSTGRES_PORT=5433 JAVA_TOOL_OPTIONS="-Duser.timezone=UTC" sh ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-4. Start the BFF:
+**3. Start the BFF** (terminal 2):
 
-```powershell
+```sh
 cd backend/trackflow-bff
-$env:BFF_PORT='8095'
-$env:BACKEND_BASE_URL='http://localhost:8096'
-$env:FRONTEND_ALLOWED_ORIGIN='http://localhost:5173'
-$env:TRACKFLOW_JWT_SECRET='<replace-with-a-unique-random-secret>'
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+TRACKFLOW_JWT_SECRET="$(openssl rand -hex 32)" BACKEND_BASE_URL=http://localhost:8096 sh ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-5. Start the frontend:
+**4. Start the frontend** (terminal 3):
 
-```powershell
+```sh
 cd frontend/web-app
-npm install
+npm ci
 npm run dev
 ```
 
-## Configuration and Security
+Open **http://localhost:5173**. Register a local test user to explore the MVP. PostgreSQL listens on `localhost:5433`, the backend on `localhost:8096`, and the BFF on `localhost:8095`. Do not use the generated JWT secret or example database passwords in real deployments.
 
-Requirements include Java 21, Node.js, Docker and Docker Compose.
-The Quick Start above uses Windows PowerShell syntax. On macOS/Linux, use shell environment variables and `./mvnw` instead of `./mvnw.cmd`.
+Windows PowerShell setup and extended run options are documented in the [component guides](backend/README.md) and [frontend guide](frontend/web-app/README.md).
 
-`TRACKFLOW_JWT_SECRET` is required to start the BFF. Generate a unique cryptographically random secret; for example, run `openssl rand -hex 32` locally. Never commit the generated value.
+## Run checks
 
-For production Docker Compose, set both `PROD_POSTGRES_PASSWORD` and `TRACKFLOW_JWT_SECRET` through a secure external configuration mechanism. The production configuration has no fallback passwords or JWT signing keys. Local PostgreSQL example credentials are for development only and must never be reused in production.
-
-## First Endpoint
-
-Useful BFF endpoints:
-
-```text
-GET  http://localhost:8095/api/v1/job-search/applications
-POST http://localhost:8095/api/v1/job-search/applications
-GET  http://localhost:8095/api/v1/job-search/status-options
-POST http://localhost:8095/api/v1/job-search/applications/{applicationId}/status-changes
-POST http://localhost:8095/api/v1/job-search/applications/{applicationId}/notes
-GET  http://localhost:8095/api/v1/job-search/applications/{applicationId}/timeline
+```sh
+(cd backend/trackflow-backend && sh ./mvnw test)
+(cd backend/trackflow-bff && TRACKFLOW_JWT_SECRET="$(openssl rand -hex 32)" sh ./mvnw test)
+(cd frontend/web-app && npm ci && npm test && npm run build)
 ```
+
+GitHub Actions also checks both Java modules and the frontend on pushes and pull requests. A green CI run verifies the configured builds/tests; it does not constitute a penetration test or production-readiness certification.
+
+## Security and deployment boundaries
+
+- Set `TRACKFLOW_JWT_SECRET` to a cryptographically random secret; do not commit secrets. Production Docker Compose also requires `PROD_POSTGRES_PASSWORD`.
+- The backend exposes **internal** endpoints without the BFF's JWT boundary. Keep the backend and PostgreSQL private; only expose an appropriately secured BFF through a controlled ingress.
+- Production-like Compose settings are for local evaluation and are **not a hardened internet-facing deployment**. Review TLS, network segmentation, authorization, observability and secret management before production use.
+- This is an MVP. Tenant isolation, authorization depth and operational hardening require further review.
+
+## Engineering notes and roadmap
+
+See [Architecture and engineering decisions](docs/architecture.md). Areas for further work include deeper authorization/tenant-isolation checks, lifecycle concurrency handling, more focused service boundaries, additional integration tests and deployment hardening.
 
 ## License
 
-This project is distributed under the MIT License. See [LICENSE](LICENSE) for details.
+Distributed under the [MIT License](LICENSE).
